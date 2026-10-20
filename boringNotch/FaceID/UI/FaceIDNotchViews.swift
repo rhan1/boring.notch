@@ -36,18 +36,23 @@ struct FaceIDLayout: Equatable {
     static let labelled = FaceIDLayout(stacked: false, glyph: 112, titleSize: 30, subtitleSize: 0, spacing: 26, gap: 24, fixedSize: CGSize(width: 640, height: 190), weight: .medium, titleOpacity: 0.95, label: true, labelSize: 13)
     static let iconLed = FaceIDLayout(stacked: true, glyph: 96, titleSize: 15, subtitleSize: 0, spacing: 10, gap: 24, fixedSize: CGSize(width: 640, height: 190), weight: .regular, titleOpacity: 0.7)
 
+    // Round 5 (2026-10-21): 20% narrower panel, still wider than the notch; the icon and
+    // text fill it, and the content is centred in the whole shape (equal top/bottom margins).
+    static let compact = FaceIDLayout(stacked: false, glyph: 88, titleSize: 42, subtitleSize: 0, spacing: 22, gap: 20, fixedSize: CGSize(width: 512, height: 158), weight: .medium, titleOpacity: 0.95, label: true, labelSize: 16)
+
     static var current: FaceIDLayout {
         switch UserDefaults.standard.string(forKey: "faceIDText") {
         case "refined": return .refined
         case "light": return .light
         case "labelled": return .labelled
         case "iconLed": return .iconLed
+        case "compact": return .compact
         default: break
         }
         switch UserDefaults.standard.string(forKey: "faceIDLayout") {
         case "wide": return .wide
         case "big": return .panel
-        default: return .labelled   // chosen 2026-10-19: big icon, "FACE ID" label + status
+        default: return .compact    // 2026-10-21: smaller panel, icon + text fill it, equal margins
         }
     }
 }
@@ -94,7 +99,7 @@ struct FaceIDActivityOverlay: View {
         let width = shown ? size.width : closed.width
         let height = shown ? size.height : closed.height
         let topPad = layout.fixedSize != nil
-            ? closed.height + (size.height - closed.height - contentSize.height) / 2
+            ? fixedTopPad(layout: layout, size: size, closed: closed)
             : closed.height + gap(layout: layout, closed: closed)
 
         ZStack(alignment: .top) {
@@ -137,6 +142,16 @@ struct FaceIDActivityOverlay: View {
         .animation(FaceIDActivityMetrics.spring, value: faceID.activity)
         .animation(FaceIDActivityMetrics.spring, value: contentSize)
         .allowsHitTesting(false)
+    }
+
+    /// The compact panel centres its content in the whole shape so the top and bottom
+    /// margins match; the floor keeps the text (which sits under the camera) clear of it.
+    /// Older panels centre below the camera band.
+    private func fixedTopPad(layout: FaceIDLayout, size: CGSize, closed: CGSize) -> CGFloat {
+        if layout == .compact {
+            return max((size.height - contentSize.height) / 2, closed.height - 6)
+        }
+        return closed.height + (size.height - closed.height - contentSize.height) / 2
     }
 
     private func gap(layout: FaceIDLayout, closed: CGSize) -> CGFloat {
