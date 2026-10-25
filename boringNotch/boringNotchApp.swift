@@ -12,7 +12,17 @@ import KeyboardShortcuts
 import Sparkle
 import SwiftUI
 
+// Dispatch before SwiftUI constructs DynamicNotchApp or its delegate/property wrappers.
 @main
+enum BoringNotchLaunch {
+    @MainActor static func main() {
+        if CommandLine.arguments.contains("--render-review") {
+            ReviewRenderer.run(arguments: CommandLine.arguments)
+        }
+        DynamicNotchApp.main()
+    }
+}
+
 struct DynamicNotchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Default(.menubarIcon) var showMenuBarIcon
