@@ -6,7 +6,7 @@ import ObjectiveC.runtime
 /// This entry point never constructs the live App, delegate, managers, or services.
 @MainActor
 enum ReviewRenderer {
-    private struct Entry: Codable {
+    private struct Entry: Encodable {
         let file: String
         let view: String
         let variant: String
@@ -16,6 +16,21 @@ enum ReviewRenderer {
         let widthPoints: Int
         let heightPoints: Int
         let scale: Int
+        enum CodingKeys: String, CodingKey {
+            case file, view, variant, frame, fixture, sha, widthPoints, heightPoints, scale
+        }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(file, forKey: .file)
+            try c.encode(view, forKey: .view)
+            try c.encode(variant, forKey: .variant)
+            try c.encode(frame, forKey: .frame) // explicit null for static renders
+            try c.encode(fixture, forKey: .fixture)
+            try c.encode(sha, forKey: .sha)
+            try c.encode(widthPoints, forKey: .widthPoints)
+            try c.encode(heightPoints, forKey: .heightPoints)
+            try c.encode(scale, forKey: .scale)
+        }
     }
 
     static func run(arguments: [String]) -> Never {
