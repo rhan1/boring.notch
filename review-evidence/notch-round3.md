@@ -1,5 +1,5 @@
 # notch-round3 report
-STATUS: RUNNING lane V
+STATUS: STAGED
 
 ## Dated log
 - 2026-10-25 21:49 +08: read report and git log first; base 9c5ea38, clean wt/notch-round3. Three deliverables: R1, R2, V. Read round-2 spec and visual-review-pages skill. No visible browser or live service checks. Attempt 2 explicitly requires mechanical dispatches.
@@ -59,4 +59,12 @@ VERIFY windows_visible=0
 - All68 SHA-256 hashes match the review manifest byte for byte. In-memory altered expected hash produces exactly one mismatch (today-events.png); good output unchanged. Complete-set dimensions, real motion, content and preserved-music checks also passed on cold output. Evidence: raw/v-hashes.json, v-cold-manifest.json, v-cold-render.json, v-cold-build.log, v-verification.log.
 - Repeated specified QA at1078px with pass=true, failures=[], warnings=[]; fullpage and3x capture retained in raw/v-cold-qa. Live PID still82843; /Applications/boringNotch.app mtime1792513788716958000 ns unchanged from pre-R1 and pre-V. Only current task branch committed; faceid50dc8c1 and round2 9c5ea38 unchanged.
 - No unit-test target exists. This round's suite is R1's complete68-render/content/motion controls plus identical cold hashes and page QA; no swift test expected or run.
-- Removed only this task's two derived-data directories after preserving evidence. No active cold build owned by another process; birthtime verified before deletion. raw/cleanup.json records sizes/removal; raw/cleanup-worktrees.txt retains exactly existing faceid, round2 and authorized round3 worktrees. Delivery worktree retained. Staging/readiness verification pending.
+- Removed only this task's two derived-data directories after preserving evidence. No active cold build owned by another process; birthtime verified before deletion. raw/cleanup.json records sizes/removal; raw/cleanup-worktrees.txt retains exactly existing faceid, round2 and authorized round3 worktrees. Delivery worktree retained. Staged bundle and readiness markers created and hash-verified before final report closure.
+
+## Delivery
+- Review page: ~/.claude/plans/archie-notch-r3/page.html; page.md contains exact constants/provenance, img/MANIFEST.json lists68 native renders and2 copied references, both harness scripts copied unchanged.
+- Staged handoff: ~/.claude/handoffs/notch-round3-work/staged/{archie-notch-r3/,evidence/,notch-round3.git.bundle,notch-round3.report.md,BUNDLE.MANIFEST.json,BUNDLE.READY}. Bundle prerequisite is9c5ea38; readiness records the final commit and manifest SHA. Marker copies also live at work/BUNDLE.READY and page/BUNDLE.READY. Source report snapshot committed in review-evidence/notch-round3.md.
+- Every staged manifest entry hash verified and review files matched byte for byte, including native image manifest and scripts. Bundle verified with git bundle verify. Clean source tree before/after cold suite and after report commits. All work committed only on wt/notch-round3.
+- No live application deployment/restart, interactive browser/docking, EventKit request, network service calls, MediaRemote calls, audio, launchd, Archie repository edit or rounds1–2 page edit. Architect owns interactive review/docking. Build requirement for later: one surface owns Archie's state; notch while Boring Notch runs, floating strip otherwise.
+
+FINAL: R1 DONE; R2 DONE; V DONE
