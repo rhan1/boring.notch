@@ -40,7 +40,7 @@ struct AlbumArtView: View {
     var thumbnail = false
 
     var body: some View {
-        let cornerRadius: CGFloat = thumbnail ? 4 : ( = Defaults[.cornerRadiusScaling]
+        let cornerRadius: CGFloat = thumbnail ? 4 : (Defaults[.cornerRadiusScaling]
             ? MusicPlayerImageSizes.cornerRadiusInset.opened
             : MusicPlayerImageSizes.cornerRadiusInset.closed)
 
