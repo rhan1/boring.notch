@@ -46,4 +46,17 @@ R2 STRUCTURE cards=8 chipped_costed=8 proposals=7 strips=8 frames_per_strip=8 re
 SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-RUNNING — independent cold build started2026-10-25T22:33:49+08:00 in fresh /tmp/notch-r3-cold. Clean status0, live PID82843 and app mtime recorded in raw/v-before.json. Seeded dependency sources/artifacts from local cache only; no app Build products or compiler caches reused. Added -disableAutomaticPackageResolution -skipPackageUpdates to the specified build arguments to enforce offline dependency use. Identical-hash replay, QA, isolation and staged bundle pending.
+DONE
+VERIFY git_status_lines=0
+VERIFY cold_BUILD_SUCCEEDED_count=1
+VERIFY cold_render_rc=0
+VERIFY renders_identical PASS n= 68
+VERIFY CONTROL altered_hash=fail
+VERIFY QA pass=true warnings=0
+VERIFY live_pids_before=1 after=1 installed_app_mtime_unchanged=1
+VERIFY windows_visible=0
+- Independent cold build succeeded in fresh /tmp/notch-r3-cold (birthtime recorded after the baseline). Only dependency sources/artifacts were seeded locally; no app Build products or compiler caches reused. Added -disableAutomaticPackageResolution -skipPackageUpdates to prevent network updates. Cold build success count1, executable exit0; both invisible event hosting windows closed, final visible count0.
+- All68 SHA-256 hashes match the review manifest byte for byte. In-memory altered expected hash produces exactly one mismatch (today-events.png); good output unchanged. Complete-set dimensions, real motion, content and preserved-music checks also passed on cold output. Evidence: raw/v-hashes.json, v-cold-manifest.json, v-cold-render.json, v-cold-build.log, v-verification.log.
+- Repeated specified QA at1078px with pass=true, failures=[], warnings=[]; fullpage and3x capture retained in raw/v-cold-qa. Live PID still82843; /Applications/boringNotch.app mtime1792513788716958000 ns unchanged from pre-R1 and pre-V. Only current task branch committed; faceid50dc8c1 and round2 9c5ea38 unchanged.
+- No unit-test target exists. This round's suite is R1's complete68-render/content/motion controls plus identical cold hashes and page QA; no swift test expected or run.
+- Removed only this task's two derived-data directories after preserving evidence. No active cold build owned by another process; birthtime verified before deletion. raw/cleanup.json records sizes/removal; raw/cleanup-worktrees.txt retains exactly existing faceid, round2 and authorized round3 worktrees. Delivery worktree retained. Staging/readiness verification pending.
