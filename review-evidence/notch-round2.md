@@ -1,7 +1,8 @@
 # notch-round2 report
-STATUS: RUNNING lane V
+STATUS: STAGED
 
 ## Dated log
+- 2026-10-25 21:38 +0800: R1, R2 and cold V suite DONE. Staged review copied byte-identically; Git bundle verified; BUNDLE.READY present. Final report written only after all checks and readiness exist.
 - 2026-10-25 21:06 +08: resumed; report and git log read first. No prior DONE lanes. Branch wt/notch-round2, merge base 50dc8c1. Inspected all eight supplied Launch Me images and real baseline/Archie frame. Loaded visual-review-pages skill. No delegation or visible browser.
 - R1 in progress: true pre-App entry dispatch; fixture-backed SwiftUI deck and compact views. Three numbered deliverables are R1, R2, V.
 
@@ -42,7 +43,7 @@ R2 CONTROL broken_copy=fail
 - SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-DONE — cold suite passed; packaging in progress
+DONE
 VERIFY git_status_lines=0
 VERIFY cold_BUILD_SUCCEEDED_count=1
 VERIFY cold_render_rc=0
@@ -57,3 +58,13 @@ VERIFY live_pids_before=1 after=1 installed_app_mtime_unchanged=1
 - Live PID set still exactly [82843], equal to pre-R1 and pre-V snapshots. /Applications/boringNotch.app folder mtime remains 1792513788. No live app/process/Archie state touched. Source scope audit: only review files, fixtures, early launch dispatch, Xcode membership and review tooling/evidence. faceid remains 50dc8c1.
 - Version cleanup: removed both generated derived-data directories (/tmp/notch-r2-cold and handoffs/notch-round2-work/dd) after copying evidence. No additional worktrees created; delivery worktree intentionally retained. git worktree list recorded in raw/cleanup-worktrees.txt; cleanup assertions in raw/cleanup.json. Broken-copy QA artifacts and native contact sheets are retained as evidence, not intermediate builds.
 - Source tree was clean before V and after the cold suite. No unit-test target exists; the specified render/hash gate is the complete suite for this round.
+
+## Delivery and cleanup
+- Review: ~/.claude/plans/archie-notch-r2/page.html; constants/provenance twin page.md; img/MANIFEST.json with 27 native entries; img/baseline-open.png and img/ref/notch-{1,5,6}.jpg; copied review scripts.
+- Staged bundle: ~/.claude/handoffs/notch-round2-work/staged/ contains archie-notch-r2/, evidence/, notch-round2.git.bundle, notch-round2.report.md, BUNDLE.MANIFEST.json, BUNDLE.READY. Bundle’s prerequisite is faceid base 50dc8c1; exact final branch commit recorded in BUNDLE.READY. Authoritative report is this file; a matching committed snapshot lives in review-evidence/notch-round2.md.
+- All native images, copied references and scripts are identical between delivery and staging. Bundle manifest hashes every staged file except readiness markers and itself; readiness records its SHA-256. Marker copies also live at archie-notch-r2/BUNDLE.READY and handoffs/notch-round2-work/BUNDLE.READY for the supervisor/architect.
+- Mechanical cleanup: both generated build directories absent; git worktree list contains only existing faceid checkout and authorized wt/notch-round2 delivery worktree; no extra worktrees. Review folder approximately 16 MB, raw evidence approximately 39 MB, staged copy approximately 59 MB. Source tree clean after final evidence commit.
+- No visible browser, docking, audio, network service calls, live app deployment/restart, Archie writes or protected configuration/memory edits. Only the explicitly requested headless review-qa script used browser internals. Architect owns interactive browser review/docking.
+- SKIP-VERIFY: worker page build — architect runs the browser
+
+FINAL: R1 DONE; R2 DONE; V DONE
