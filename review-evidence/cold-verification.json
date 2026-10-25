@@ -1,0 +1,25 @@
+{
+  "native_count": 27,
+  "hashes_identical": true,
+  "cold_build_succeeded_count": 1,
+  "cold_render_rc": 0,
+  "qa": {
+    "pass": true,
+    "failures": [],
+    "warnings": [],
+    "screenshots": [
+      "fullpage-1x.png",
+      "zoom3x.png"
+    ]
+  },
+  "red_control": [
+    "d1.png"
+  ],
+  "cleanup": {
+    "cold_directory_removed": true,
+    "initial_derived_data_removed": true,
+    "extra_worktrees_created": 0,
+    "delivery_worktree_retained": true,
+    "worktrees": "$HOME/Projects/boring.notch                         50dc8c1 [faceid]\n$HOME/Projects/.worktrees/boring.notch/notch-round2 ee82235 [wt/notch-round2]\n"
+  }
+}

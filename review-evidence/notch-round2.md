@@ -42,5 +42,18 @@ R2 CONTROL broken_copy=fail
 - SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-IN PROGRESS
-- Cold build will use fresh /tmp/notch-r2-cold; R1/R2 preserved DONE.
+DONE — cold suite passed; packaging in progress
+VERIFY git_status_lines=0
+VERIFY cold_BUILD_SUCCEEDED_count=1
+VERIFY cold_render_rc=0
+VERIFY renders_identical PASS n= 27
+VERIFY CONTROL altered_hash=fail
+VERIFY QA pass=true warnings=0
+VERIFY live_pids_before=1 after=1 installed_app_mtime_unchanged=1
+- 2026-10-25 21:35 +08: independent cold build succeeded in /tmp/notch-r2-cold with the required scheme/configuration/signing arguments. Directory birth time is after the V baseline snapshot (raw/v-directory.json), confirming fresh derived data. Build success count=1; cold executable exit=0, windows_created=0.
+- Required SHA-256 comparison passed for all 27 native renders against the review page’s manifest. Additional complete-set dimensions/motion/static-region verifier also passed on cold output.
+- GREEN literal: d1.png sha=500849aa4f3972c860718cb30eaec6dcb342263ec008549a05acba7aba38e591 => no mismatches. RED literal: d1.png sha=0000000000000000000000000000000000000000000000000000000000000000 => exactly [d1.png] mismatched. No good output was changed.
+- Required cold review-qa run: pass=true, failures=[], warnings=[]; fullpage and 3x capture saved under raw/v-cold-qa. Original cold manifest preserved as raw/v-cold-manifest.json; raw/v-hashes.json and v-verification.log record the comparison/control.
+- Live PID set still exactly [82843], equal to pre-R1 and pre-V snapshots. /Applications/boringNotch.app folder mtime remains 1792513788. No live app/process/Archie state touched. Source scope audit: only review files, fixtures, early launch dispatch, Xcode membership and review tooling/evidence. faceid remains 50dc8c1.
+- Version cleanup: removed both generated derived-data directories (/tmp/notch-r2-cold and handoffs/notch-round2-work/dd) after copying evidence. No additional worktrees created; delivery worktree intentionally retained. git worktree list recorded in raw/cleanup-worktrees.txt; cleanup assertions in raw/cleanup.json. Broken-copy QA artifacts and native contact sheets are retained as evidence, not intermediate builds.
+- Source tree was clean before V and after the cold suite. No unit-test target exists; the specified render/hash gate is the complete suite for this round.
