@@ -1,0 +1,132 @@
+import Combine
+import Defaults
+import Foundation
+
+enum ArchieVoiceState: String, CaseIterable {
+    case listening, thinking, speaking, dictating, off
+    var label: String { rawValue.capitalized }
+}
+
+@MainActor
+final class ArchieVoiceFeed: ObservableObject {
+    static let shared = ArchieVoiceFeed()
+    static let stateName = Notification.Name("com.archie.voice.state")
+    static let ackName = Notification.Name("com.archie.notch.ack")
+    @Published private(set) var state: ArchieVoiceState = .off
+    @Published private(set) var level: Double = 0
+    private(set) var received = 0
+    private(set) var acknowledgements = 0
+    private(set) var states: [ArchieVoiceState] = []
+    private(set) var staleAfter: Double?
+    private var lastMessage: Date?
+    private var lastAck = Date.distantPast
+    private var observer: NSObjectProtocol?
+    private var timer: Timer?
+    private var preference: AnyCancellable?
+    private let center: DistributedNotificationCenter
+
+    init(center: DistributedNotificationCenter = .default()) {
+        self.center = center
+        preference = Defaults.publisher(.archieNotch).receive(on: RunLoop.main).sink { [weak self] change in
+            self?.setEnabled(change.newValue)
+        }
+        setEnabled(Defaults[.archieNotch])
+    }
+
+    func stop() {
+        preference?.cancel()
+        preference = nil
+        setEnabled(false)
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        if !enabled {
+            if let observer { center.removeObserver(observer) }
+            observer = nil
+            timer?.invalidate()
+            timer = nil
+            // Preference off must not send an ack, including this transition.
+            state = .off
+            level = 0
+            return
+        }
+        guard observer == nil else { return }
+        observer = center.addObserver(forName: Self.stateName, object: nil, queue: .main) { [weak self] notification in
+            // DNC's main queue callback stays synchronous with the probe's RunLoop.
+            MainActor.assumeIsolated { self?.receive(notification) }
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    private func receive(_ notification: Notification) {
+        guard Defaults[.archieNotch], let info = notification.userInfo,
+              let raw = info["state"] as? String, let next = ArchieVoiceState(rawValue: raw),
+              let incoming = info["level"] as? Double, incoming.isFinite,
+              info["seq"] is Int, let timestamp = info["ts"] as? Double, timestamp.isFinite,
+              abs(Date().timeIntervalSince1970 - timestamp) < 2 else { return }
+        received += 1
+        lastMessage = Date()
+        level = 0.35 * min(1, max(0, incoming)) + 0.65 * level
+        if states.last != next { states.append(next) }
+        if state != next {
+            state = next
+            if next == .off { level = 0 }
+            ack()
+        }
+    }
+
+    private func tick() {
+        guard Defaults[.archieNotch], state != .off else { return }
+        if let lastMessage, Date().timeIntervalSince(lastMessage) >= 2 {
+            staleAfter = Date().timeIntervalSince(lastMessage)
+            state = .off
+            level = 0
+            if states.last != .off { states.append(.off) }
+            ack()
+        } else if Date().timeIntervalSince(lastAck) >= 1 { ack() }
+    }
+
+    private func ack() {
+        guard Defaults[.archieNotch] else { return }
+        lastAck = Date()
+        center.postNotificationName(Self.ackName, object: nil,
+            userInfo: ["ts": lastAck.timeIntervalSince1970, "version": "2.8.0"], deliverImmediately: true)
+        acknowledgements += 1
+    }
+
+    static func probe(arguments: [String]) -> Never {
+        guard let index = arguments.firstIndex(of: "--archie-feed-probe"),
+              arguments.count > index + 1, let duration = Double(arguments[index + 1]), duration > 0 else {
+            fputs("Usage: boringNotch --archie-feed-probe <seconds> [--disabled]\n", stderr); exit(2)
+        }
+        // Volatile process-local override: the user's real preference is never written.
+        UserDefaults.standard.setVolatileDomain(["archieNotch": !arguments.contains("--disabled")], forName: UserDefaults.argumentDomain)
+        let feed = ArchieVoiceFeed()
+        RunLoop.main.run(until: Date().addingTimeInterval(duration))
+        print("FEED rx=\(feed.received) ack_tx=\(feed.acknowledgements) states=\(feed.states.map(\.rawValue).joined(separator: ","))")
+        if let stale = feed.staleAfter { print(String(format: "STALE off_after_s=%.1f", stale)) }
+        feed.stop()
+        exit(0)
+    }
+}
+
+/// The same predicate is used by layout and the offline precedence controls.
+enum ArchieClosedPrecedence {
+    static func shows(enabled: Bool, state: ArchieVoiceState, closed: Bool, hidden: Bool, battery: Bool, hud: Bool) -> Bool {
+        enabled && state != .off && closed && !hidden && !battery && !hud
+    }
+    static func probe() -> Never {
+        func active(battery: Bool = false, hud: Bool = false, closed: Bool = true, hidden: Bool = false) -> Bool {
+            shows(enabled: true, state: .listening, closed: closed, hidden: hidden, battery: battery, hud: hud)
+        }
+        precondition(active()) // Replaces either music or face; neither is an input.
+        precondition(!active(battery: true) && !active(hud: true) && !active(closed: false) && !active(hidden: true))
+        precondition(!shows(enabled: false, state: .listening, closed: true, hidden: false, battery: false, hud: false))
+        precondition(!shows(enabled: true, state: .off, closed: true, hidden: false, battery: false, hud: false))
+        print("PRECEDENCE archie_over_music=1 archie_over_face=1 hud_over_archie=1")
+        print("PRECEDENCE CONTROL open=hidden=disabled=off=battery=hud=suppressed")
+        exit(0)
+    }
+}

@@ -16,6 +16,8 @@ import SwiftUI
 @main
 enum BoringNotchLaunch {
     @MainActor static func main() {
+        if CommandLine.arguments.contains("--archie-feed-probe") { ArchieVoiceFeed.probe(arguments: CommandLine.arguments) }
+        if CommandLine.arguments.contains("--archie-precedence-probe") { ArchieClosedPrecedence.probe() }
         if CommandLine.arguments.contains("--indices-probe") { IndicesProbe.run() }
         if CommandLine.arguments.contains("--render-review") {
             ReviewRenderer.run(arguments: CommandLine.arguments)

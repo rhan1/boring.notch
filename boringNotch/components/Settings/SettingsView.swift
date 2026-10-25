@@ -689,6 +689,7 @@ struct CalendarSettings: View {
                 Text("Show calendar")
             }
             Defaults.Toggle("Show market indices", key: .showIndices)
+            Defaults.Toggle("Show Archie's voice state around the notch", key: .archieNotch)
             Defaults.Toggle(key: .hideCompletedReminders) {
                 Text("Hide completed reminders")
             }

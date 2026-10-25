@@ -331,6 +331,7 @@
 		11F748502EC9AABA00F841DB /* BoringNotchXPCHelper */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (11F7485C2EC9AABA00F841DB /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = BoringNotchXPCHelper; sourceTree = "<group>"; };
 		A22000000000000000000003 /* Review */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Review; sourceTree = "<group>"; };
 		A28000000000000000000001 /* Indices */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = components/Indices; sourceTree = "<group>"; };
+		A28000000000000000000004 /* Archie */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Archie; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -596,6 +597,7 @@
 				A22000000000000000000002 /* ReviewFixtures */,
 				A22000000000000000000003 /* Review */,
 				A28000000000000000000001 /* Indices */,
+				A28000000000000000000004 /* Archie */,
 				11CC44A12CEE614100C7244B /* BoringViewCoordinator.swift */,
 			);
 			path = boringNotch;
@@ -822,6 +824,7 @@
 				FA0E1D0000000000000000A1 /* FaceID */,
 				A22000000000000000000003 /* Review */,
 				A28000000000000000000001 /* Indices */,
+				A28000000000000000000004 /* Archie */,
 			);
 			name = boringNotch;
 			packageProductDependencies = (
