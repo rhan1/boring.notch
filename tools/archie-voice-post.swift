@@ -13,6 +13,7 @@ var sequence = 0
 let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
 timer.schedule(deadline: .now(), repeating: .nanoseconds(33_333_333), leeway: .nanoseconds(0))
 timer.setEventHandler {
+    if sequence == 0 { FileHandle.standardError.write(Data("POST START\n".utf8)) }
     let t = Date().timeIntervalSince(began)
     if let stopAfter, t >= stopAfter { print("POST tx=\(sequence)"); exit(0) }
     let state = t < 3 ? "listening" : t < 4 ? "thinking" : t < 6 ? "speaking" : t < 7 ? "dictating" : "off"
