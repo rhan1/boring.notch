@@ -20,5 +20,5 @@ if result.stderr:
     print(result.stderr, file=sys.stderr, end='')
 assert result.returncode == 0, result.returncode
 assert before == after, (before, after)
-assert 'windows_created=0' in result.stdout, result.stdout
-print(f"R1 NOLIVE boringNotch_pids_before={len(before['pids'])} after={len(after['pids'])} windows_created=0 live_app_mtime_unchanged=1")
+assert 'windows_visible=0' in result.stdout, result.stdout
+print(f"R1 NOLIVE boringNotch_pids_before={len(before['pids'])} after={len(after['pids'])} windows_visible=0 live_app_mtime_unchanged=1")
