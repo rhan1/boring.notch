@@ -20,6 +20,14 @@
     "initial_derived_data_removed": true,
     "extra_worktrees_created": 0,
     "delivery_worktree_retained": true,
-    "worktrees": "$HOME/Projects/boring.notch                         50dc8c1 [faceid]\n$HOME/Projects/.worktrees/boring.notch/notch-round2 ee82235 [wt/notch-round2]\n"
+    "worktrees": "$HOME/Projects/boring.notch                         50dc8c1 [faceid]\n$HOME/Projects/.worktrees/boring.notch/notch-round2 ee82235 [wt/notch-round2]\n",
+    "subsequent_external_cold_reuse": {
+      "path": "/tmp/notch-r2-cold",
+      "original_run_removed": true,
+      "cleanup_record_time": 1792935388.2133243,
+      "recreated_birth": 1792935518.661791,
+      "separate_xcodebuild_pid": 89080,
+      "action": "left separate active cold verification untouched"
+    }
   }
 }
