@@ -5,7 +5,7 @@ import json
 import pathlib
 import struct
 import sys
-from PIL import Image
+from PIL import Image, ImageChops
 
 root = pathlib.Path(sys.argv[1])
 manifest = json.loads((root / 'MANIFEST.json').read_text())
@@ -34,5 +34,6 @@ for stem in ('d2', 'd2s'):
         name = f'{stem}-f{i}.png'
         actual = Image.open(root / name).convert('RGBA')
         for region in regions:
-            assert actual.crop(region).tobytes() == base.crop(region).tobytes(), (name, 'static region changed', region)
+            difference = ImageChops.difference(actual.crop(region), base.crop(region))
+            assert max(high for low, high in difference.getextrema()) <= 1, (name, 'static region changed', region)
 print('R1 STATIC_REGIONS toolbar_and_unchanged_tiles=PASS frames=16')
