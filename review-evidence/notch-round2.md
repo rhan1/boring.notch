@@ -1,5 +1,5 @@
 # notch-round2 report
-STATUS: RUNNING lane R1
+STATUS: RUNNING lane V
 
 ## Dated log
 - 2026-10-25 21:06 +08: resumed; report and git log read first. No prior DONE lanes. Branch wt/notch-round2, merge base 50dc8c1. Inspected all eight supplied Launch Me images and real baseline/Archie frame. Loaded visual-review-pages skill. No delegation or visible browser.
@@ -24,8 +24,23 @@ R1 STATIC_REGIONS toolbar_and_unchanged_tiles=PASS frames=16
 - Evidence: raw/r1-build.log, r1-render.log, r1-isolation.json, r1-control.json, r1-static-red.log. Source/harness commits through 386db46; document generator 35c6bd6.
 
 ## R2
-IN PROGRESS
-- 2026-10-25 21:18 +08: page and exact-constants twin generated while first build completes. Generator committed; baseline and supplied references copied unchanged; five proposal hooks, reference-only keep option, recommendation inside D2; unmodified review scripts copied. No CSS notch surfaces. No visible browser/server.
+DONE
+R2 QA pass=true warnings=0
+R2 CONTROL broken_copy=fail
+- Page and twin: ~/.claude/plans/archie-notch-r2/{page.html,page.md}; native output img/MANIFEST.json; reference/baseline image copies; unmodified review-comments.js and review-anim.js. Reproducible document generator committed in tools/build-review-page.py.
+- Required headless review-qa.mjs completed at 1078 px: pass=true, failures=[], warnings=[]; fullpage-1x.png and mandatory zoom3x.png present. No visible browser, review-open.sh or server was opened. RED raw/qa-red/page.html is a full isolated copy with the D5 strip’s eight image files removed; pass=false with missing-image/render-fit failures, original untouched.
+- Eyeballed raw/qa/fullpage-1x.png and seven full-width card crops, plus native representative PNGs. Card observations:
+  - §0: actual open-notch baseline followed by three Launch Me screenshots; reference chips, cost lines and static labels fit the column.
+  - D1: black slab, all six toolbar buttons, large music/date/weather tiles and four real system icons; no clipping.
+  - D2: both listening and speaking players visible, proper labels and eight-frame controls; recommendation is inside this card below a hairline.
+  - D3: three aligned index rows, white values, green/red changes; example-number and refresh behaviour wording is explicit.
+  - D4: softly blurred wallpaper colours behind the same solid dark tiles; contrast cost is stated directly.
+  - D5: 404 pt compact render centered at natural size; real waveform left, Listening right, 180 pt menu bar cost.
+  - Keep: unchanged baseline repeated, REFERENCE chip, explicit reject copy; no approval hook.
+- Five authored data-comment-id attributes, all on whole PROPOSAL cards, none on baseline/references/keep. Every rendered image has ANIMATED or STATIC BY DESIGN labelling. Three div.strip groups × eight source images. Only the supplied player animates the page; no HTML/CSS notch imitation.
+- Exact proposal constants and all additional implementation constants documented in page.md. Market refresh is proposed behaviour only; current preview is explicitly fixed data.
+- SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-PENDING
+IN PROGRESS
+- Cold build will use fresh /tmp/notch-r2-cold; R1/R2 preserved DONE.
