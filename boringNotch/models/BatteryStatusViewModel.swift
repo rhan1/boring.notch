@@ -22,7 +22,7 @@ class BatteryStatusViewModel: ObservableObject {
     @Published private(set) var timeToFullCharge: Int = 0
     @Published private(set) var statusText: String = ""
 
-    private let managerBattery = BatteryActivityManager.shared
+    private lazy var managerBattery = BatteryActivityManager.shared
     private var managerBatteryId: Int?
 
     static let shared = BatteryStatusViewModel()
@@ -30,6 +30,7 @@ class BatteryStatusViewModel: ObservableObject {
     /// Initializes the view model with a given BoringViewModel instance
     /// - Parameter vm: The BoringViewModel instance
     private init() {
+        guard !ReviewRuntime.active else { return }
         setupPowerStatus()
         setupMonitor()
     }

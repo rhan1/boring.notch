@@ -70,6 +70,7 @@ class MusicManager: ObservableObject {
 
     // MARK: - Initialization
     init() {
+        guard !ReviewRuntime.active else { return }
         // Listen for changes to the default controller preference
         NotificationCenter.default.publisher(for: Notification.Name.mediaControllerChanged)
             .sink { [weak self] _ in
@@ -105,6 +106,23 @@ class MusicManager: ObservableObject {
 
         // Release active controller
         activeController = nil
+    }
+
+    /// Assign local values only; init's review guard prevents MediaRemote discovery.
+    static func reviewFixture(artwork: NSImage) {
+        let manager = shared
+        manager.albumArt = artwork
+        manager.artistName = ReviewFixtures.artist
+        manager.songTitle = ReviewFixtures.title
+        manager.album = "Review Sessions"
+        manager.songDuration = 244
+        manager.elapsedTime = 96
+        manager.playbackRate = 0
+        manager.isPlaying = false
+        manager.isPlayerIdle = false
+        manager.timestampDate = Date(timeIntervalSince1970: 0)
+        manager.avgColor = .white
+        manager.canFavoriteTrack = true
     }
 
     // MARK: - Setup Methods
@@ -671,6 +689,7 @@ class MusicManager: ObservableObject {
     }
 
     func forceUpdate() {
+        guard !ReviewRuntime.active else { return }
         // Request immediate update from the active controller
         Task { [weak self] in
             if self?.activeController?.isActive() == true {

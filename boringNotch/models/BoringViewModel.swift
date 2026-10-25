@@ -54,6 +54,12 @@ class BoringViewModel: NSObject, ObservableObject {
         animation = animationLibrary.animation
 
         super.init()
+        if ReviewRuntime.active {
+            closedNotchSize = CGSize(width: 224, height: 38)
+            notchSize = closedNotchSize
+            hideOnClosed = false
+            return
+        }
         
         self.screenUUID = screenUUID
         notchSize = getClosedNotchSize(screenUUID: screenUUID)

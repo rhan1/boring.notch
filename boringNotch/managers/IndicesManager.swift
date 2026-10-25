@@ -28,10 +28,10 @@ struct IndexQuote: Codable, Identifiable {
 /// The timer and in-flight requests exist only while the deck is open.
 @MainActor
 final class IndicesManager: ObservableObject {
-    static let shared = IndicesManager()
+    static let shared = ReviewRuntime.active ? reviewFixture(session: ReviewNetwork.session) : IndicesManager()
     @Published private(set) var quotes: [IndexQuote]
     private let session: URLSession
-    private let fixture: Bool
+    let fixture: Bool
     private var timer: Timer?
     private var refresh: Task<Void, Never>?
     private var isOpen = false

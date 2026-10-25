@@ -34,6 +34,11 @@ enum ReviewRenderer {
     }
 
     static func run(arguments: [String]) -> Never {
+        if !arguments.contains("--legacy-review") { runBuilt(arguments: arguments) }
+        runLegacy(arguments: arguments)
+    }
+
+    private static func runLegacy(arguments: [String]) -> Never {
         do {
             guard let flag = arguments.firstIndex(of: "--render-review"), flag + 1 < arguments.count else {
                 throw ReviewError.invalid("Usage: boringNotch --render-review <outdir>")
@@ -143,6 +148,145 @@ enum ReviewRenderer {
             fputs("Review render failed: \(error)\n", stderr)
             exit(1)
         }
+    }
+
+    /// Native production views, local fixtures, never-ordered hosting windows.
+    private static func runBuilt(arguments: [String]) -> Never {
+        do {
+            guard let flag = arguments.firstIndex(of: "--render-review"), flag + 1 < arguments.count else {
+                throw ReviewError.invalid("Usage: boringNotch --render-review <outdir>")
+            }
+            let fixtures = try ReviewFixtures()
+            try ReviewRuntime.configure()
+            try ReviewNetwork.proveTrap()
+            // Positive control calls the actual guarded access entry point; no
+            // EKEventStore is instantiated and no permission request is made.
+            var accessControlFinished = false
+            Task { @MainActor in
+                _ = try? await CalendarService().requestAccess(to: .event)
+                accessControlFinished = true
+            }
+            let controlDeadline = Date().addingTimeInterval(2)
+            while !accessControlFinished && Date() < controlDeadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            guard accessControlFinished, ReviewRuntime.eventKitRequests == 1 else {
+                throw ReviewError.invalid("EventKit counter positive control failed")
+            }
+            print("B4 EVENTKIT CONTROL blocked_access=counted requests=1")
+            ReviewRuntime.eventKitRequests = 0
+            ReviewWindowAudit.install()
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            MusicManager.reviewFixture(artwork: fixtures.album)
+            let vm = BoringViewModel()
+            vm.open()
+            var output: [(Entry, Data)] = []
+            func append(_ data: Data, file: String, view: String, variant: String,
+                        frame: Int? = nil, fixture: String, size: CGSize, scale: Int = 2) {
+                output.append((Entry(file: file, view: view, variant: variant, frame: frame,
+                    fixture: fixture, sha: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
+                    widthPoints: Int(size.width), heightPoints: Int(size.height), scale: scale), data))
+            }
+            func captureDeck() throws -> Data {
+                let size = openNotchSize
+                let hosting = NSHostingView(rootView: BuiltReviewDeck(vm: vm)
+                    .environment(\.colorScheme, .dark)
+                    .transaction { $0.animation = nil; $0.disablesAnimations = true })
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                    styleMask: .borderless, backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                defer { window.contentView = nil; window.close() }
+                window.contentView = hosting
+                hosting.frame = CGRect(origin: .zero, size: size)
+                hosting.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                hosting.layoutSubtreeIfNeeded()
+                guard !window.isVisible, let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
+                    pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+                    throw ReviewError.invalid("Cannot allocate invisible native deck")
+                }
+                bitmap.size = size
+                hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+                guard !window.isVisible, let data = bitmap.representation(using: .png, properties: [:]) else {
+                    throw ReviewError.invalid("Invisible native deck capture failed")
+                }
+                return data
+            }
+            append(try captureDeck(), file: "deck.png", view: "NotchHomeView", variant: "events",
+                   fixture: "MusicManager.reviewFixture/CalendarManager.reviewEvents/IndicesManager.reviewFixture",
+                   size: openNotchSize)
+            CalendarManager.reviewEvents = []
+            CalendarManager.shared.events = []
+            append(try captureDeck(), file: "deck-empty.png", view: "NotchHomeView", variant: "empty",
+                   fixture: "CalendarManager.reviewEvents/empty", size: openNotchSize)
+            let levels = [0.10, 0.25, 0.40, 0.55, 0.70, 0.85, 0.70, 0.40]
+            for state in ArchieVoiceState.allCases where state != .off {
+                for frame in 0..<8 {
+                    let view = ArchieClosedView(state: state, level: levels[frame],
+                        time: Double(frame) / 8 * 1.15, glowPhase: Double(frame) / 8)
+                        .frame(width: 452, height: 50, alignment: .top)
+                        .background(Color.reviewHex(0x121019))
+                    append(try ArchieRenderProbe.png(view, size: CGSize(width: 452, height: 50)),
+                        file: "closed-\(state.rawValue)-f\(frame).png", view: "ArchieClosedView",
+                        variant: state.rawValue, frame: frame, fixture: "level-ladder/phase-i-over-8",
+                        size: CGSize(width: 452, height: 50))
+                }
+            }
+            let references = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".claude/plans/archie-v29-voice-visuals")
+            for state in ["listening", "speaking", "thinking"] {
+                for frame in 0..<8 {
+                    let source = references.appendingPathComponent(String(format: "%@/f%02d.png", state, frame))
+                    let data = try Data(contentsOf: source)
+                    guard let bitmap = NSBitmapImageRep(data: data) else {
+                        throw ReviewError.invalid("Missing real Archie reference \(source.path)")
+                    }
+                    append(data, file: "archie-\(state)-f\(frame).png", view: "copied", variant: state,
+                           frame: frame, fixture: source.path,
+                           size: CGSize(width: bitmap.pixelsWide, height: bitmap.pixelsHigh), scale: 1)
+                }
+            }
+            let visible = NSApplication.shared.windows.filter { $0.isVisible }.count
+            guard visible == 0, ReviewWindowAudit.created == 2,
+                  ReviewRuntime.eventKitRequests == 0, ReviewNetwork.requests == 0 else {
+                throw ReviewError.invalid("Native review isolation failed windows=\(visible) created=\(ReviewWindowAudit.created) eventkit=\(ReviewRuntime.eventKitRequests) network=\(ReviewNetwork.requests)")
+            }
+            guard output.filter({ $0.0.view != "copied" }).count == 34, output.count == 58 else {
+                throw ReviewError.invalid("Native review asset count failed")
+            }
+            let out = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
+            try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            for (entry, data) in output {
+                try data.write(to: out.appendingPathComponent(entry.file), options: .atomic)
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(output.map(\.0)).write(to: out.appendingPathComponent("MANIFEST.json"), options: .atomic)
+            print("B4 EVENTKIT requests=0")
+            print("B4 NETWORK requests=0")
+            print("RENDER files=34 copied=24 scale=2 windows_visible=0 windows_created=2")
+            exit(0)
+        } catch {
+            fputs("Native review render failed: \(error)\n", stderr)
+            exit(1)
+        }
+    }
+}
+
+/// Content preview intentionally omits the unchanged header. Constructing its
+/// Face ID control would initialize authentication/keychain services in review.
+private struct BuiltReviewDeck: View {
+    @ObservedObject var vm: BoringViewModel
+    @Namespace private var albumArtNamespace
+    var body: some View {
+        NotchHomeView(albumArtNamespace: albumArtNamespace)
+            .environmentObject(vm)
+            .padding(.top, 46) // Existing 38pt header and 8pt VStack gap.
+            .frame(width: openNotchSize.width, height: openNotchSize.height, alignment: .top)
+            .background(.black)
+            .clipShape(NotchShape(topCornerRadius: 19, bottomCornerRadius: 24))
     }
 }
 

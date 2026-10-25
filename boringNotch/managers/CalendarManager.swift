@@ -13,6 +13,7 @@ import SwiftUI
 
 @MainActor
 class CalendarManager: ObservableObject {
+    static var reviewEvents: [EventModel]?
     static let shared = CalendarManager()
 
     @Published var currentWeekStartDate: Date
@@ -23,12 +24,16 @@ class CalendarManager: ObservableObject {
     @Published var calendarAuthorizationStatus: EKAuthorizationStatus = .notDetermined
     @Published var reminderAuthorizationStatus: EKAuthorizationStatus = .notDetermined
     private var selectedCalendars: [CalendarModel] = []
-    private let calendarService = CalendarService()
+    private lazy var calendarService = CalendarService()
 
     private var eventStoreChangedObserver: NSObjectProtocol?
 
     private init() {
         self.currentWeekStartDate = CalendarManager.startOfDay(Date())
+        if let fixtures = Self.reviewEvents {
+            self.events = fixtures
+            return
+        }
         setupEventStoreChangedObserver()
         Task {
             await reloadCalendarAndReminderLists()
@@ -55,6 +60,7 @@ class CalendarManager: ObservableObject {
 
     @MainActor
     func reloadCalendarAndReminderLists() async {
+        guard Self.reviewEvents == nil else { return }
         let all = await calendarService.calendars()
         self.eventCalendars = all.filter { !$0.isReminder }
         self.reminderLists = all.filter { $0.isReminder }
@@ -63,6 +69,7 @@ class CalendarManager: ObservableObject {
     }
 
     func checkCalendarAuthorization() async {
+        guard Self.reviewEvents == nil else { return }
         let status = EKEventStore.authorizationStatus(for: .event)
         DispatchQueue.main.async {
             print("📅 Current calendar authorization status: \(status)")
@@ -100,6 +107,7 @@ class CalendarManager: ObservableObject {
     }
     
     func checkReminderAuthorization() async {
+        guard Self.reviewEvents == nil else { return }
         let status = EKEventStore.authorizationStatus(for: .reminder)
         DispatchQueue.main.async {
             print("📅 Current reminder authorization status: \(status)")
@@ -174,11 +182,13 @@ class CalendarManager: ObservableObject {
     }
 
     func updateCurrentDate(_ date: Date) async {
+        guard Self.reviewEvents == nil else { return }
         currentWeekStartDate = Calendar.current.startOfDay(for: date)
         await updateEvents()
     }
 
     private func updateEvents() async {
+        guard Self.reviewEvents == nil else { return }
         let calendarIDs = selectedCalendars.map { $0.id }
         let eventsResult = await calendarService.events(
             from: currentWeekStartDate,

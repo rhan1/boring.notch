@@ -112,6 +112,10 @@ struct ContentView: View {
                         : cornerRadiusInsets.closed.bottom
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
+                    // Fixed columns retain their exact widths and existing padding.
+                    // Constrain the actual black surface, which otherwise grows to 934pt.
+                    .frame(width: vm.notchState == .open ? openNotchSize.width : nil,
+                           height: vm.notchState == .open ? openNotchSize.height : nil, alignment: .top)
                     .background(.black)
                     .clipShape(currentNotchShape)
                     .overlay(alignment: .top) {

@@ -17,10 +17,14 @@ protocol CalendarServiceProviding {
 }
 
 class CalendarService: CalendarServiceProviding {
-    private let store = EKEventStore()
+    private lazy var store = EKEventStore()
     
     @MainActor
     func requestAccess(to type: EKEntityType) async throws -> Bool {
+        if ReviewRuntime.active {
+            ReviewRuntime.eventKitRequests += 1
+            return false
+        }
         if #available(macOS 14.0, *) {
             switch type {
             case .event:

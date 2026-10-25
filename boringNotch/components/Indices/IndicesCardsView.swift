@@ -25,16 +25,16 @@ struct IndicesCardsView: View {
                         .font(.system(size: 11, weight: .bold)).foregroundStyle(color(quote)).monospacedDigit()
                     Spacer(minLength: 0)
                     ZStack {
-                        SparklineShape(points: quote.normalizedSeries, area: true)
+                        SparklineShape(points: (manager.fixture ? quote.series : quote.normalizedSeries), area: true)
                             .fill(LinearGradient(colors: [lineColor(quote).opacity(0.25), lineColor(quote).opacity(0)], startPoint: .top, endPoint: .bottom))
-                        SparklineShape(points: quote.normalizedSeries)
+                        SparklineShape(points: (manager.fixture ? quote.series : quote.normalizedSeries))
                             .stroke(lineColor(quote), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                     }.frame(width: 68, height: 28)
                 }
                 .padding(8).frame(width: 84, height: 104)
                 .background(Color.reviewHex(0x242426), in: RoundedRectangle(cornerRadius: 12))
             }
-        }.frame(width: 268, height: 120, alignment: .top)
+        }.frame(width: 268, height: 120, alignment: .center)
     }
 
     private func changeLabel(_ percent: Double?) -> String {
