@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Defaults
 
 /// Process-local fixture mode, dispatched before the live app is constructed.
 enum ReviewRuntime {
@@ -11,6 +12,9 @@ enum ReviewRuntime {
         // Volatile arguments override personal preferences without persisting them.
         let accent = try NSKeyedArchiver.archivedData(withRootObject:
             NSColor(srgbRed: 0.73, green: 0.65, blue: 1, alpha: 1), requiringSecureCoding: true)
+        let slots: [MusicControlButton] = [.shuffle, .previous, .playPause, .next, .repeatMode]
+        // Codable enum elements are JSON strings in Defaults' ArrayBridge.
+        let serializedSlots = slots.map { MusicControlButton.bridge.serialize($0)! }
         UserDefaults.standard.setVolatileDomain([
             "firstLaunch": false, "showCalendar": true, "showIndices": true,
             "showMirror": false, "enableHaptics": false, "lightingEffect": false,
@@ -18,8 +22,12 @@ enum ReviewRuntime {
             "autoScrollToNextEvent": false, "showFullEventTitles": false,
             "hideAllDayEvents": false, "useCustomAccentColor": true,
             "customAccentColorData": accent, "musicControlSlotLimit": 5,
-            "musicControlSlots": ["shuffle", "previous", "playPause", "next", "repeatMode"]
+            "musicControlSlots": CommandLine.arguments.contains("--review-bad-slots") ? slots.map(\.rawValue) : serializedSlots
         ], forName: UserDefaults.argumentDomain)
+        guard Defaults[.musicControlSlots] == slots else {
+            throw ReviewError.invalid("Review toolbar must contain five real controls")
+        }
+        print("B4 MUSIC controls=5")
         CalendarManager.reviewEvents = ReviewFixtures.events
     }
 }
