@@ -5,6 +5,7 @@ import json
 import pathlib
 import struct
 import sys
+from PIL import Image
 
 root = pathlib.Path(sys.argv[1])
 manifest = json.loads((root / 'MANIFEST.json').read_text())
@@ -24,3 +25,14 @@ for stem in ('d2', 'd2s', 'd5'):
     assert len({e['sha'] for e in manifest if e['file'].startswith(stem + '-')}) == 8, stem
 print(f'R1 RENDER files={len(manifest)} expected={len(expected)} missing=0')
 print('R1 DIMENSIONS open=1800x400 closed=808x76 scale=2 motion_unique=8/8,8/8,8/8')
+# All animated deck frames must retain the static toolbar and first three tiles.
+# This catches SwiftUI offscreen cache omissions that distinct full-frame hashes miss.
+base = Image.open(root / 'd1.png').convert('RGBA')
+regions = [(0, 0, 1800, 120), (0, 120, 1496, 400)]
+for stem in ('d2', 'd2s'):
+    for i in range(8):
+        name = f'{stem}-f{i}.png'
+        actual = Image.open(root / name).convert('RGBA')
+        for region in regions:
+            assert actual.crop(region).tobytes() == base.crop(region).tobytes(), (name, 'static region changed', region)
+print('R1 STATIC_REGIONS toolbar_and_unchanged_tiles=PASS frames=16')
