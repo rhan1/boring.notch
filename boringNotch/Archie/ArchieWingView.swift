@@ -41,9 +41,12 @@ struct ArchieWingView: View {
                                 RoundedRectangle(cornerRadius: 1)
                                     .fill(Color.archieP3(0x12d7ff))
                                     .frame(width: 4.4, height: 4.4)
-                                    .scaleEffect(value.scale).opacity(value.opacity)
-                                    .shadow(color: Color.archieP3(0x12d7ff), radius: 3 * value.lit)
-                                    .shadow(color: Color.archieP3(0x12d7ff), radius: 7 * value.lit)
+                                    .scaleEffect(value.scale)
+                                    // v29 f03 has full-colour cyan cores. Keep
+                                    // the timed sweep in the scale and halo;
+                                    // dim cores dominated the smaller 76pt port.
+                                    .shadow(color: Color.archieP3(0x12d7ff).opacity(value.opacity), radius: 3 * value.lit)
+                                    .shadow(color: Color.archieP3(0x12d7ff).opacity(value.opacity), radius: 7 * value.lit)
                             }
                         }
                     }

@@ -1,10 +1,8 @@
 #!/usr/bin/swift
 import Foundation
 
-// Foundation-only poster; no app, windows, microphone or audio.
-// --stop-after is the stale-feed control (exits without posting off).
-Thread.current.qualityOfService = .userInteractive
-let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Bounded offline Archie voice IPC probe")
+// Foundation-only 30Hz poster. A strict dispatch timer avoids the 200ms
+// Thread.sleep coalescing imposed on a background/headless process.
 let args = CommandLine.arguments
 let stopAfter: Double? = args.firstIndex(of: "--stop-after").flatMap { i in
     i + 1 < args.count ? Double(args[i + 1]) : nil
@@ -12,17 +10,17 @@ let stopAfter: Double? = args.firstIndex(of: "--stop-after").flatMap { i in
 let center = DistributedNotificationCenter.default()
 let began = Date()
 var sequence = 0
-while true {
+let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+timer.schedule(deadline: .now(), repeating: .nanoseconds(33_333_333), leeway: .nanoseconds(0))
+timer.setEventHandler {
     let t = Date().timeIntervalSince(began)
-    if let stopAfter, t >= stopAfter { break }
+    if let stopAfter, t >= stopAfter { print("POST tx=\(sequence)"); exit(0) }
     let state = t < 3 ? "listening" : t < 4 ? "thinking" : t < 6 ? "speaking" : t < 7 ? "dictating" : "off"
     let level = state == "off" ? 0 : 0.5 + 0.4 * sin(t * .pi * 2)
     center.postNotificationName(Notification.Name("com.archie.voice.state"), object: nil,
         userInfo: ["state": state, "level": level, "seq": sequence, "ts": Date().timeIntervalSince1970], deliverImmediately: true)
     sequence += 1
-    if state == "off" { break }
-    Thread.sleep(forTimeInterval: 1.0 / 30)
+    if state == "off" { print("POST tx=\(sequence)"); exit(0) }
 }
-
-print("POST tx=\(sequence)")
-ProcessInfo.processInfo.endActivity(activity)
+timer.resume()
+dispatchMain()

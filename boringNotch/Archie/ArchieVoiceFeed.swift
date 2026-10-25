@@ -104,7 +104,17 @@ final class ArchieVoiceFeed: ObservableObject {
         // Volatile process-local override: the user's real preference is never written.
         UserDefaults.standard.setVolatileDomain(["archieNotch": !arguments.contains("--disabled")], forName: UserDefaults.argumentDomain)
         let feed = ArchieVoiceFeed()
-        RunLoop.main.run(until: Date().addingTimeInterval(duration))
+        // Give an interpreted Swift poster a bounded startup allowance. The
+        // requested observation interval begins at its first real message;
+        // a disabled/no-sender probe still exits within its requested interval.
+        let deadline = Date().addingTimeInterval(duration)
+        if Defaults[.archieNotch] {
+            let startupDeadline = Date().addingTimeInterval(min(6, duration))
+            while feed.received == 0 && Date() < startupDeadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        RunLoop.main.run(until: feed.received > 0 ? Date().addingTimeInterval(duration) : deadline)
         print("FEED rx=\(feed.received) ack_tx=\(feed.acknowledgements) states=\(feed.states.map(\.rawValue).joined(separator: ","))")
         if let stale = feed.staleAfter { print(String(format: "STALE off_after_s=%.1f", stale)) }
         feed.stop()

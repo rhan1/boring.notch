@@ -35,6 +35,7 @@ final class IndicesManager: ObservableObject {
     private var timer: Timer?
     private var refresh: Task<Void, Never>?
     private var isOpen = false
+    private var generation = 0
     static let refreshInterval: TimeInterval = 300
 
     init(session: URLSession = .shared, fixtureQuotes: [IndexQuote]? = nil) {
@@ -59,6 +60,7 @@ final class IndicesManager: ObservableObject {
 
     func stopTimer() {
         isOpen = false
+        generation += 1
         timer?.invalidate()
         timer = nil
         refresh?.cancel()
@@ -69,9 +71,10 @@ final class IndicesManager: ObservableObject {
         guard isOpen, !fixture, refresh == nil else { return }
         let stale = quotes.indices.filter { Date().timeIntervalSince(quotes[$0].fetchedAt ?? .distantPast) >= Self.refreshInterval }
         guard !stale.isEmpty else { return }
+        let generation = self.generation
         refresh = Task { [weak self] in
             guard let self else { return }
-            defer { self.refresh = nil }
+            defer { if self.generation == generation { self.refresh = nil } }
             for index in stale {
                 guard self.isOpen, !Task.isCancelled else { return }
                 let symbol = self.quotes[index].symbol
