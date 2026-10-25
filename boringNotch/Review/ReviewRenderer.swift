@@ -48,7 +48,7 @@ enum ReviewRenderer {
             var rendered: [(Entry, Data)] = []
             func render<V: View>(_ view: V, file: String, name: String, variant: String, frame: Int? = nil,
                                  fixture: String, size: CGSize) throws {
-                let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+                let renderer = ImageRenderer(content: view.id(file).environment(\.colorScheme, .dark))
                 renderer.scale = 2
                 renderer.proposedSize = ProposedViewSize(size)
                 guard let cg = renderer.cgImage,
