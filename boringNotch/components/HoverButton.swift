@@ -11,8 +11,8 @@ struct HoverButton: View {
     var icon: String
     var iconColor: Color = .white;
     var scale: Image.Scale = .medium
-    var action: () -> Void
     var circleSize: CGFloat? = nil
+    var action: () -> Void
     var contentTransition: ContentTransition = .symbolEffect;
     
     @State private var isHovering = false
