@@ -26,7 +26,7 @@ struct ReviewClosedView: View {
 }
 
 /// All glow pixels are outside the opaque hardware silhouette, on the screen.
-/// Nested native strokes with a Gaussian blur make a feathered 12pt band.
+/// Half-point concentric native strokes make an exact 12pt radial feather.
 struct ReviewGlowView: View {
     let frame: NSImage
     let state: ReviewVoiceState
@@ -37,10 +37,18 @@ struct ReviewGlowView: View {
         ZStack(alignment: .top) {
             // Fixed dark wallpaper context makes the outer feather visible without inventing UI.
             Color.reviewHex(0x121019)
-            NotchShape(topCornerRadius: 6, bottomCornerRadius: 14)
-                .stroke(state.color, lineWidth: 10).blur(radius: 4)
-                .opacity(opacity * (state == .thinking ? 0.6 : 1))
-                .frame(width: 224, height: 38).padding(.top, band)
+            ZStack {
+                ForEach(Array((1...24).reversed()), id: \.self) { step in
+                    let distance = Double(step) / 2
+                    let near = pow(1 - (distance - 0.5) / 12, 2)
+                    let far = pow(1 - distance / 12, 2)
+                    NotchShape(topCornerRadius: 6, bottomCornerRadius: 14)
+                        .stroke(state.color.opacity((near - far) / (1 - far)), lineWidth: Double(step))
+                }
+            }
+            .compositingGroup()
+            .opacity(opacity * (state == .thinking ? 0.6 : 1))
+            .frame(width: 224, height: 38).padding(.top, band)
             NotchShape(topCornerRadius: 6, bottomCornerRadius: 14)
                 .fill(Color.black).frame(width: 224, height: 38).padding(.top, band)
             if wings {

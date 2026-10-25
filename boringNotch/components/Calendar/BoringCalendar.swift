@@ -309,34 +309,56 @@ struct EventListView: View {
         }
     }
 
+    // AppKit's List draws a forbidden-placeholder in ImageRenderer and cannot be
+    // captured windowlessly by NSHostingView. Snapshot only its platform container;
+    // the actual event buttons, row view, fonts, colours and filtering stay shared.
+    var reviewSnapshot = false
+
+    private var eventButtons: some View {
+        ForEach(filteredEvents) { event in
+            Button(action: {
+                if let url = event.calendarAppURL() { openURL(url) }
+            }) {
+                eventRow(event)
+            }
+            .id(event.id)
+            .padding(.leading, -5)
+            .buttonStyle(PlainButtonStyle())
+            .listRowSeparator(.automatic)
+            .listRowSeparatorTint(.gray.opacity(0.2))
+            .listRowBackground(Color.clear)
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
-            List {
-                ForEach(filteredEvents) { event in
-                    Button(action: {
-                        if let url = event.calendarAppURL() {
-                            openURL(url)
+            Group {
+                if reviewSnapshot {
+                    // Native row insets of the plain macOS list. Eager rows make
+                    // all supplied content available without a window or runloop.
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(filteredEvents) { event in
+                                eventRow(event)
+                                    .padding(.leading, -5)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .overlay(alignment: .bottom) { Color.gray.opacity(0.2).frame(height: 0.5) }
+                            }
                         }
-                    }) {
-                        eventRow(event)
                     }
-                    .id(event.id)
-                    .padding(.leading, -5)
-                    .buttonStyle(PlainButtonStyle())
-                    .listRowSeparator(.automatic)
-                    .listRowSeparatorTint(.gray.opacity(0.2))
-                    .listRowBackground(Color.clear)
+                } else {
+                    List { eventButtons }
+                        .listStyle(.plain)
+                        .scrollIndicators(.never)
+                        .scrollContentBackground(.hidden)
+                        .background(Color.clear)
                 }
             }
-            .listStyle(.plain)
-            .scrollIndicators(.never)
-            .scrollContentBackground(.hidden)
-            .background(Color.clear)
-            .onAppear {
-                scrollToRelevantEvent(proxy: proxy)
-            }
+            .onAppear { if !reviewSnapshot { scrollToRelevantEvent(proxy: proxy) } }
             .onChange(of: filteredEvents) { _, _ in
-                scrollToRelevantEvent(proxy: proxy)
+                if !reviewSnapshot { scrollToRelevantEvent(proxy: proxy) }
             }
         }
         Spacer(minLength: 0)

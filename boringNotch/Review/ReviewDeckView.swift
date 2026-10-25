@@ -63,7 +63,7 @@ struct ReviewEventsTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Today").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.reviewHex(0x8e8e93))
-            EventListView(events: ReviewFixtures.events)
+            EventListView(events: ReviewFixtures.events, reviewSnapshot: true)
         }
         .padding(12)
         .frame(width: 280, height: 120)
@@ -74,7 +74,7 @@ struct ReviewEventsTile: View {
 
 struct ReviewTodayEventsView: View {
     var body: some View {
-        VStack { EventListView(events: ReviewFixtures.events) }
+        VStack { EventListView(events: ReviewFixtures.events, reviewSnapshot: true) }
             .padding(20).frame(width: 640, height: 190)
             .background(Color.black)
             .clipShape(NotchShape(topCornerRadius: 19, bottomCornerRadius: 24))
