@@ -14,7 +14,7 @@ enum ReviewRuntime {
         UserDefaults.standard.setVolatileDomain([
             "firstLaunch": false, "showCalendar": true, "showIndices": true,
             "showMirror": false, "enableHaptics": false, "lightingEffect": false,
-            "playerColorTinting": false, "sliderColor": "white",
+            "playerColorTinting": false, "sliderColor": "White",
             "autoScrollToNextEvent": false, "showFullEventTitles": false,
             "hideAllDayEvents": false, "useCustomAccentColor": true,
             "customAccentColorData": accent, "musicControlSlotLimit": 5,
@@ -46,7 +46,7 @@ final class ReviewNetwork: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     @MainActor static func proveTrap() throws {
-        URLProtocol.registerClass(ReviewNetwork.self)
+        _ = URLProtocol.registerClass(ReviewNetwork.self)
         // Known-bad input must hit the trap; it can never leave this process.
         let task = session.dataTask(with: URL(string: "https://offline.invalid/control")!)
         task.resume()
