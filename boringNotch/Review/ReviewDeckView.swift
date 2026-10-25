@@ -63,7 +63,9 @@ struct ReviewEventsTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Today").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.reviewHex(0x8e8e93))
+                .frame(height: 14, alignment: .leading)
             EventListView(events: ReviewFixtures.events, reviewSnapshot: true)
+                .frame(width: 256, height: 78, alignment: .top).clipped()
         }
         .padding(12)
         .frame(width: 280, height: 120)

@@ -23,13 +23,18 @@ for stem in stems:
 # Positive content counters: a blank list/toolbar/chart cannot pass on dimensions alone.
 def nonblack(file, box):
     im=Image.open(root/file).convert('RGB').crop(box)
-    return sum(max(p)>55 for p in im.getdata())
+    return sum(max(p)>55 for p in im.get_flattened_data())
 assert nonblack('today-events.png',(40,40,1240,340)) > 1500, 'blank EventListView'
 assert nonblack('e1.png',(40,40,1808,88)) > 350, 'blank toolbar'
 for name in ('e3a.png','e3b.png'):
     im=Image.open(root/name).convert('RGB')
-    colored=sum((g>r*1.3 and g>b*1.1) or (r>g*1.4 and r>b*1.4) for r,g,b in im.getdata())
+    colored=sum((g>r*1.3 and g>b*1.1) or (r>g*1.4 and r>b*1.4) for r,g,b in im.get_flattened_data())
     assert colored>350, (name,'missing sparkline color')
 print('R1 RENDER files=68 expected=68 missing=0')
 print('R1 MOTION unique_frames=8/8 ×8 strips')
-print('R1 CONTENT events_toolbar_sparklines=PASS')
+# The approved music tile is preserved pixel-for-pixel (allow a one-level AA difference).
+r2 = pathlib.Path.home()/'.claude/plans/archie-notch-r2/img/d1.png'
+old = Image.open(r2).convert('RGBA').crop((64,120,664,360))
+new = Image.open(root/'e1.png').convert('RGBA').crop((40,120,640,360))
+assert max(high for low,high in ImageChops.difference(old,new).getextrema()) <= 1, 'music tile changed'
+print('R1 CONTENT events_toolbar_sparklines=PASS music_unchanged=1')
