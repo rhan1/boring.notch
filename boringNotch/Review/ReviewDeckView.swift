@@ -13,7 +13,7 @@ struct ReviewDeckView: View {
             }.frame(height: 24)
             HStack(spacing: 12) {
                 music
-                Image(nsImage: eventsSnapshot).resizable().frame(width: 280, height: 120)
+                ReviewEventsTile(eventsSnapshot: eventsSnapshot)
                 ReviewIndicesView(variant: .cards)
             }
         }
@@ -61,17 +61,27 @@ struct ReviewDeckView: View {
 }
 
 struct ReviewEventsTile: View {
+    let eventsSnapshot: NSImage
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Today").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.reviewHex(0x8e8e93))
                 .frame(height: 14, alignment: .leading)
-            EventListView(events: ReviewFixtures.events)
+            Image(nsImage: eventsSnapshot).resizable()
                 .frame(width: 256, height: 78, alignment: .top).clipped()
         }
         .padding(12)
         .frame(width: 280, height: 120)
         .background(Color.reviewHex(0x1c1c1e), in: RoundedRectangle(cornerRadius: 16))
         .clipped()
+    }
+}
+
+struct ReviewEventsViewport: View {
+    var body: some View {
+        VStack { EventListView(events: ReviewFixtures.events) }
+            .frame(width: 256, height: 78)
+            .background(Color.reviewHex(0x1c1c1e))
+            .clipped()
     }
 }
 

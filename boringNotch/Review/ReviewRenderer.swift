@@ -91,8 +91,8 @@ enum ReviewRenderer {
             let today = NSImage(cgImage: try captureEvents(ReviewTodayEventsView(), size: todaySize), size: todaySize)
             try render(Image(nsImage: today).resizable().frame(width: 640, height: 190), file: "today-events.png", name: "EventListView", variant: "today-events",
                 fixture: "ReviewFixtures/v3/events/today/3", size: CGSize(width: 640, height: 190))
-            let tileSize = CGSize(width: 280, height: 120)
-            let events = NSImage(cgImage: try captureEvents(ReviewEventsTile(), size: tileSize), size: tileSize)
+            let tileSize = CGSize(width: 256, height: 78)
+            let events = NSImage(cgImage: try captureEvents(ReviewEventsViewport(), size: tileSize), size: tileSize)
             try render(ReviewDeckView(fixtures: fixtures, eventsSnapshot: events), file: "e1.png", name: "ReviewDeckView", variant: "deck-v2",
                 fixture: "ReviewFixtures/v3", size: CGSize(width: 924, height: 200))
             for (variant, stem) in [(ReviewIndicesView.Variant.rows, "e3a"), (.cards, "e3b")] {
