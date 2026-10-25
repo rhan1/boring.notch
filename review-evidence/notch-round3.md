@@ -6,6 +6,7 @@ STATUS: RUNNING lane R1
 
 ## R1
 RUNNING
+- EventListView alone resolves CalendarManager lazily on reminder action, avoiding eager CalendarService creation when displaying supplied events. CalendarView remains unchanged. Native List capture under evaluation.
 - Local-only fixtures and native SwiftUI rendering; preserve early launch exit and NSWindow audit. Existing EventModel memberwise initializer suffices (no EKEventStore needed).
 
 ## R2

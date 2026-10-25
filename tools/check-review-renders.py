@@ -1,39 +1,35 @@
 #!/usr/bin/env python3
-"""Validate the full review render class: membership, exact 2x sizes, hashes, motion."""
-import hashlib
-import json
-import pathlib
-import struct
-import sys
+"""Round 3 complete set, exact native dimensions, hashes, real motion and content controls."""
+import hashlib, json, pathlib, struct, sys
 from PIL import Image, ImageChops
-
 root = pathlib.Path(sys.argv[1])
-manifest = json.loads((root / 'MANIFEST.json').read_text())
-expected = {'d1.png', 'd3.png', 'd4.png'} | {f'{stem}-f{i}.png' for stem in ('d2', 'd2s', 'd5') for i in range(8)}
-assert len(manifest) == len(expected), (len(manifest), len(expected))
-assert {e['file'] for e in manifest} == expected
+manifest = json.loads((root/'MANIFEST.json').read_text())
+native = [e for e in manifest if e['view'] != 'copied']
+stems = ('e2l','e2s','e2t','e2b','e4l','e4s','e4t','e4w')
+expected = {'today-events.png','e1.png','e3a.png','e3b.png'} | {f'{stem}-f{i}.png' for stem in stems for i in range(8)}
+assert len(native) == 68 and {e['file'] for e in native} == expected
 for e in manifest:
-    data = (root / e['file']).read_bytes()
-    assert data[:8] == b'\x89PNG\r\n\x1a\n', e['file']
-    actual = struct.unpack('>II', data[16:24])
-    points = (404, 38) if e['file'].startswith('d5-') else (900, 200)
-    assert actual == tuple(n * 2 for n in points), (e['file'], actual)
-    assert (e['widthPoints'], e['heightPoints']) == points
-    assert e['scale'] == 2
+    data = (root/e['file']).read_bytes()
     assert hashlib.sha256(data).hexdigest() == e['sha'], e['file']
-for stem in ('d2', 'd2s', 'd5'):
-    assert len({e['sha'] for e in manifest if e['file'].startswith(stem + '-')}) == 8, stem
-print(f'R1 RENDER files={len(manifest)} expected={len(expected)} missing=0')
-print('R1 DIMENSIONS open=1800x400 closed=808x76 scale=2 motion_unique=8/8,8/8,8/8')
-# All animated deck frames must retain the static toolbar and first three tiles.
-# This catches SwiftUI offscreen cache omissions that distinct full-frame hashes miss.
-base = Image.open(root / 'd1.png').convert('RGBA')
-regions = [(0, 0, 1800, 120), (0, 120, 1496, 400)]
-for stem in ('d2', 'd2s'):
-    for i in range(8):
-        name = f'{stem}-f{i}.png'
-        actual = Image.open(root / name).convert('RGBA')
-        for region in regions:
-            difference = ImageChops.difference(actual.crop(region), base.crop(region))
-            assert max(high for low, high in difference.getextrema()) <= 1, (name, 'static region changed', region)
-print('R1 STATIC_REGIONS toolbar_and_unchanged_tiles=PASS frames=16')
+    if e['view'] == 'copied': continue
+    name = e['file']
+    points = ((640,190) if name == 'today-events.png' else (924,200) if name == 'e1.png' else
+              (280,120) if name.startswith('e3') else (404,52) if name.startswith('e2b') else
+              (404,38) if name.startswith('e2') else (428,62) if name.startswith('e4w') else (248,62))
+    assert struct.unpack('>II', data[16:24]) == tuple(n*2 for n in points), name
+    assert (e['widthPoints'],e['heightPoints'],e['scale']) == (*points,2), name
+for stem in stems:
+    assert len({e['sha'] for e in native if e['file'].startswith(stem+'-')}) == 8, stem
+# Positive content counters: a blank list/toolbar/chart cannot pass on dimensions alone.
+def nonblack(file, box):
+    im=Image.open(root/file).convert('RGB').crop(box)
+    return sum(max(p)>55 for p in im.getdata())
+assert nonblack('today-events.png',(40,40,1240,340)) > 1500, 'blank EventListView'
+assert nonblack('e1.png',(40,40,1808,88)) > 350, 'blank toolbar'
+for name in ('e3a.png','e3b.png'):
+    im=Image.open(root/name).convert('RGB')
+    colored=sum((g>r*1.3 and g>b*1.1) or (r>g*1.4 and r>b*1.4) for r,g,b in im.getdata())
+    assert colored>350, (name,'missing sparkline color')
+print('R1 RENDER files=68 expected=68 missing=0')
+print('R1 MOTION unique_frames=8/8 ×8 strips')
+print('R1 CONTENT events_toolbar_sparklines=PASS')

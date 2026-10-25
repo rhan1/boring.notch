@@ -265,7 +265,8 @@ struct EmptyEventsView: View {
 
 struct EventListView: View {
     @Environment(\.openURL) private var openURL
-    @ObservedObject private var calendarManager = CalendarManager.shared
+    // Resolve services only when a reminder is toggled, not when displaying supplied events.
+    private var calendarManager: CalendarManager { CalendarManager.shared }
     let events: [EventModel]
     @Default(.autoScrollToNextEvent) private var autoScrollToNextEvent
     @Default(.showFullEventTitles) private var showFullEventTitles

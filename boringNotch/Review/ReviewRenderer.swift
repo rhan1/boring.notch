@@ -44,7 +44,6 @@ enum ReviewRenderer {
             let fixtures = try ReviewFixtures()
             let out = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
             // Keep the closed size fixture stable across cold builds and displays.
-            let closed = CGSize(width: 224, height: 38)
             var rendered: [(Entry, Data)] = []
             func render<V: View>(_ view: V, file: String, name: String, variant: String, frame: Int? = nil,
                                  fixture: String, size: CGSize) throws {
@@ -60,25 +59,43 @@ enum ReviewRenderer {
                     sha: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
                     widthPoints: Int(size.width), heightPoints: Int(size.height), scale: 2), data))
             }
-            for variant in [ReviewDeckView.Variant.deck, .indices, .glass] {
-                let stem = variant == .deck ? "d1" : variant == .indices ? "d3" : "d4"
-                try render(ReviewDeckView(variant: variant, fixtures: fixtures), file: "\(stem).png",
-                    name: "ReviewDeckView", variant: variant.rawValue, fixture: "ReviewFixtures/v1",
-                    size: CGSize(width: 900, height: 200))
+            try render(ReviewTodayEventsView(), file: "today-events.png", name: "EventListView", variant: "today-events",
+                fixture: "ReviewFixtures/v3/events/today/3", size: CGSize(width: 640, height: 190))
+            try render(ReviewDeckView(fixtures: fixtures), file: "e1.png", name: "ReviewDeckView", variant: "deck-v2",
+                fixture: "ReviewFixtures/v3", size: CGSize(width: 924, height: 200))
+            for (variant, stem) in [(ReviewIndicesView.Variant.rows, "e3a"), (.cards, "e3b")] {
+                try render(ReviewIndicesView(variant: variant), file: "\(stem).png", name: "ReviewIndicesView", variant: stem,
+                    fixture: "ReviewFixtures/v3/indices/40-points", size: CGSize(width: 280, height: 120))
             }
-            for frame in 0..<8 {
-                for variant in [ReviewDeckView.Variant.listening, .speaking] {
-                    let stem = variant == .listening ? "d2" : "d2s"
-                    try render(ReviewDeckView(variant: variant, fixtures: fixtures, frame: frame), file: "\(stem)-f\(frame).png",
-                        name: "ReviewDeckView", variant: variant.rawValue, frame: frame,
-                        fixture: String(format: "ReviewFixtures/%@/f%02d.png", variant.rawValue, frame),
-                        size: CGSize(width: 900, height: 200))
+            var allOpacities: [Double] = []
+            for state in ReviewVoiceState.allCases {
+                let images = fixtures.frames(state)
+                let luminances = try images.map { try ReviewFixtures.meanLuminance($0) }
+                let low = luminances.min()!, high = luminances.max()!
+                guard high > low else { throw ReviewError.invalid("Source energy has no motion: \(state)") }
+                let opacities = luminances.map { 0.35 + ($0 - low) / (high - low) * 0.5 }
+                allOpacities += opacities
+                print("ENERGY state=\(state.rawValue) luminance=\(luminances) opacity=\(opacities)")
+                let suffix = String(state.rawValue.prefix(1))
+                for frame in 0..<8 {
+                    let fixture = String(format: "ReviewFixtures/%@/f%02d.png", state.rawValue, frame)
+                    try render(ReviewClosedView(frame: images[frame], state: state), file: "e2\(suffix)-f\(frame).png",
+                        name: "ReviewClosedView", variant: "closed-\(state.rawValue)", frame: frame, fixture: fixture,
+                        size: CGSize(width: 404, height: 38))
+                    try render(ReviewGlowView(frame: images[frame], state: state, opacity: opacities[frame]),
+                        file: "e4\(suffix)-f\(frame).png", name: "ReviewGlowView", variant: "glow-\(state.rawValue)",
+                        frame: frame, fixture: fixture, size: CGSize(width: 248, height: 62))
+                    if state == .listening {
+                        try render(ReviewClosedView(frame: images[frame], state: state, tall: true), file: "e2b-f\(frame).png",
+                            name: "ReviewClosedView", variant: "closed-tall", frame: frame, fixture: fixture,
+                            size: CGSize(width: 404, height: 52))
+                        try render(ReviewGlowView(frame: images[frame], state: state, opacity: opacities[frame], wings: true),
+                            file: "e4w-f\(frame).png", name: "ReviewGlowView", variant: "closed-glow-wings", frame: frame,
+                            fixture: fixture, size: CGSize(width: 428, height: 62))
+                    }
                 }
-                try render(ReviewClosedView(frame: fixtures.listening[frame], closedSize: closed), file: "d5-f\(frame).png",
-                    name: "ReviewClosedView", variant: "closed-listening", frame: frame,
-                    fixture: String(format: "ReviewFixtures/listening/f%02d.png", frame),
-                    size: CGSize(width: closed.width + 180, height: closed.height))
             }
+            print("GLOW opacity_min=\(allOpacities.min()!) opacity_max=\(allOpacities.max()!) from_frame_luminance=1")
             guard ReviewWindowAudit.created == 0 else { throw ReviewError.invalid("Render created an NSWindow") }
             // Validate/render the entire set in memory before writing; missing fixtures write nothing.
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
