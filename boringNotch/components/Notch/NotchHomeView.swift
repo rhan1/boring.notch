@@ -182,7 +182,7 @@ struct MusicControlsView: View {
                     .frame(width: 24, height: 24)
                 Text(musicManager.artistName).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
-                FavoriteControlButton()
+                FavoriteControlButton(circleSize: 24)
             }
             Text(musicManager.songTitle).font(.system(size: 17, weight: .bold)).lineLimit(1)
             musicSlider
@@ -301,10 +301,11 @@ struct MusicControlsView: View {
 }
 
 struct FavoriteControlButton: View {
+    var circleSize: CGFloat? = nil
     @ObservedObject var musicManager = MusicManager.shared
 
     var body: some View {
-        HoverButton(icon: iconName, iconColor: iconColor, scale: .medium) {
+        HoverButton(icon: iconName, iconColor: iconColor, scale: .medium, circleSize: circleSize) {
             MusicManager.shared.toggleFavoriteTrack()
         }
         .disabled(!musicManager.canFavoriteTrack)

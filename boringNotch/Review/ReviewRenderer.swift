@@ -87,10 +87,10 @@ enum ReviewRenderer {
                     sha: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
                     widthPoints: Int(size.width), heightPoints: Int(size.height), scale: 2), data))
             }
-            let todaySize = CGSize(width: 640, height: 190)
+            let todaySize = CGSize(width: 320 * 2, height: 190)
             let today = NSImage(cgImage: try captureEvents(ReviewTodayEventsView(), size: todaySize), size: todaySize)
-            try render(Image(nsImage: today).resizable().frame(width: 640, height: 190), file: "today-events.png", name: "EventListView", variant: "today-events",
-                fixture: "ReviewFixtures/v3/events/today/3", size: CGSize(width: 640, height: 190))
+            try render(Image(nsImage: today).resizable().frame(width: 320 * 2, height: 190), file: "today-events.png", name: "EventListView", variant: "today-events",
+                fixture: "ReviewFixtures/v3/events/today/3", size: CGSize(width: 320 * 2, height: 190))
             let tileSize = CGSize(width: 256, height: 78)
             let events = NSImage(cgImage: try captureEvents(ReviewEventsViewport(), size: tileSize), size: tileSize)
             try render(ReviewDeckView(fixtures: fixtures, eventsSnapshot: events), file: "e1.png", name: "ReviewDeckView", variant: "deck-v2",

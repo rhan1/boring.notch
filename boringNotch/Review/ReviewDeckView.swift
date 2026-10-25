@@ -88,7 +88,7 @@ struct ReviewEventsViewport: View {
 struct ReviewTodayEventsView: View {
     var body: some View {
         VStack { EventListView(events: ReviewFixtures.events) }
-            .padding(20).frame(width: 640, height: 190)
+            .padding(20).frame(width: 320 * 2, height: 190)
             .background(Color.black)
             .clipShape(NotchShape(topCornerRadius: 19, bottomCornerRadius: 24))
     }
