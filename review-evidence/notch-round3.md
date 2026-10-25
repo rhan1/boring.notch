@@ -9,7 +9,7 @@ STATUS: RUNNING lane V
 ## R1
 DONE
 - 2026-10-25 22:21 +08: addendum offscreen-window probe succeeded (raw/list-offscreen.png; offscreen_visible false windows_visible 0). Removed earlier reviewSnapshot/VStack workaround and restored actual EventListView List, row layout and scrolling unchanged. EventListView resolves CalendarManager lazily only for reminder actions, avoiding live service creation for supplied data. Actual row method remains unchanged.
-- Render mode captures the current 640×190 event surface and the 256×78 event viewport in two deferred borderless NSWindows, never ordered front, always isVisible=false, cached at scale2, closed before writing. E1 embeds the resulting native list bitmap below its SwiftUI Today title, within 12 pt padding. Normal auto-scroll shows the final two events in the compact viewport, while baseline shows all three. All other captures use ImageRenderer; full NSWindow audit rejects any windows beyond these two. End-of-render visible count must be0. Local build and native renders passed; complete controls pending. Music identical geometry/content; maximum edge AA delta2/255 (2 pixels at delta2; >99.7% exact), selected listening delta1/255.
+- Render mode captures the current 640×190 event surface and the 256×78 event viewport in two deferred borderless NSWindows, never ordered front, always isVisible=false, cached at scale2, closed before writing. E1 embeds the resulting native list bitmap below its SwiftUI Today title, within 12 pt padding. Normal auto-scroll shows the final two events in the compact viewport, while baseline shows all three. All other captures use ImageRenderer; full NSWindow audit rejects any windows beyond these two. End-of-render visible count must be0. Local build, native renders and all controls passed. Music identical geometry/content; maximum edge AA delta2/255 (2 pixels at delta2; >99.7% exact), selected listening delta1/255.
 - EventModel existing memberwise initializer supplies three local-today timed events; no EKEvent/EKEventStore or access request needed.
 
 R1 BUILD SUCCEEDED
@@ -46,4 +46,4 @@ R2 STRUCTURE cards=8 chipped_costed=8 proposals=7 strips=8 frames_per_strip=8 re
 SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-RUNNING — cold build, identical-hash replay, QA, isolation, clean tree and staged bundle pending.
+RUNNING — independent cold build started2026-10-25T22:33:49+08:00 in fresh /tmp/notch-r3-cold. Clean status0, live PID82843 and app mtime recorded in raw/v-before.json. Seeded dependency sources/artifacts from local cache only; no app Build products or compiler caches reused. Added -disableAutomaticPackageResolution -skipPackageUpdates to the specified build arguments to enforce offline dependency use. Identical-hash replay, QA, isolation and staged bundle pending.
