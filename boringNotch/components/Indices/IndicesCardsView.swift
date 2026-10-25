@@ -45,11 +45,6 @@ struct IndicesCardsView: View {
                 .padding(.horizontal, 6)
                 .frame(width: 268, height: 36)
 
-                if index < manager.quotes.count - 1 {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.10))
-                        .frame(height: 0.5)
-                }
             }
         }
         .frame(width: 268, height: 120, alignment: .center)
