@@ -20,6 +20,8 @@ struct ContentView: View {
 
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var musicManager = MusicManager.shared
+    @ObservedObject private var archieFeed = ArchieVoiceFeed.shared
+    @Default(.archieNotch) private var archieNotch
     @ObservedObject var faceID = FaceIDModel.shared
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var brightnessManager = BrightnessManager.shared
@@ -59,6 +61,13 @@ struct ContentView: View {
         )
     }
 
+    private var showsArchie: Bool {
+        ArchieClosedPrecedence.shows(enabled: archieNotch, state: archieFeed.state,
+            closed: vm.notchState == .closed, hidden: vm.hideOnClosed,
+            battery: coordinator.expandingView.type == .battery && coordinator.expandingView.show && Defaults[.showPowerStatusNotifications],
+            hud: coordinator.sneakPeek.show && coordinator.sneakPeek.type != .music && coordinator.sneakPeek.type != .battery)
+    }
+
     private var computedChinWidth: CGFloat {
         var chinWidth: CGFloat = vm.closedNotchSize.width
 
@@ -66,6 +75,8 @@ struct ContentView: View {
             && vm.notchState == .closed && Defaults[.showPowerStatusNotifications]
         {
             chinWidth = openNotchSize.width
+        } else if showsArchie {
+            chinWidth += 180
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -119,6 +130,16 @@ struct ContentView: View {
                     )
                 
                 mainLayout
+                    .background(alignment: .top) {
+                        if showsArchie {
+                            TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                                ArchieGlowView(state: archieFeed.state, level: archieFeed.level,
+                                    phase: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6,
+                                    notchWidth: vm.closedNotchSize.width + 180, notchHeight: vm.effectiveClosedNotchHeight)
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
                     .frame(height: vm.notchState == .open ? vm.notchSize.height : nil)
                     .conditionalModifier(true) { view in
                         let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.8, blendDuration: 0)
@@ -306,6 +327,12 @@ struct ContentView: View {
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)
+                      } else if showsArchie {
+                          ArchieClosedView(state: archieFeed.state, level: archieFeed.level,
+                              notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight,
+                              includesGlow: false)
+                              // Existing mask includes 14pt padding on either side.
+                              .padding(.horizontal, -cornerRadiusInsets.closed.bottom)
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)
@@ -369,7 +396,7 @@ struct ContentView: View {
                     case .shelf:
                         ShelfView()
                     case .faceID:
-                        FaceIDPageView()
+                        FaceIDPageView().frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .transition(

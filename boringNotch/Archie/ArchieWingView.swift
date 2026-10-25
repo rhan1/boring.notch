@@ -1,0 +1,114 @@
+import SwiftUI
+
+extension ArchieVoiceState {
+    // ported from archie DesignTokens.swift:250-253,286-290 (UI/).
+    var glowHex: [UInt32] {
+        switch self {
+        case .listening: [0x14ffd6, 0x2b9dff, 0xff2d95]
+        case .thinking: [0x12d7ff, 0x6366f1, 0xc0aeff]
+        case .speaking: [0x6b5bff, 0xc0aeff, 0xff2d95]
+        case .dictating: [0xff7a18, 0xff2d95, 0x14ffd6]
+        case .off: [0, 0, 0]
+        }
+    }
+    var glowColors: [Color] { glowHex.map { Color.archieP3($0) } }
+}
+
+extension Color {
+    static func archieP3(_ hex: UInt32) -> Color {
+        Color(.displayP3, red: Double((hex >> 16) & 255) / 255,
+              green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+}
+
+/// A local PORT, never an imported Archie target. The selected v29 references
+/// predate dialogueBars; these are the retained voiceSpectrum/violet formulas.
+struct ArchieWingView: View {
+    let state: ArchieVoiceState
+    let level: Double
+    let time: Double
+
+    var body: some View {
+        Canvas { context, size in
+            context.withCGContext { cg in draw(in: cg, size: size) }
+        }.frame(width: 76, height: 30)
+    }
+
+    private func draw(in context: CGContext, size: CGSize) {
+        // ported from archie DesignTokens.swift:325-330,372-373.
+        // v29 used 4.4pt dots (documented at :325); keep the reference geometry.
+        let dot = 4.4, gap = 0.8, columns = 18, rows = 3
+        // ported from archie SwarmLayerStrip.swift:220-256, DesignTokens.swift:405.
+        let margin = 12.0, radii = [3.0, 7.0, 12.0], intensity = 0.45
+        let width = Double(columns) * dot + Double(columns - 1) * gap + 2 * margin
+        let height = Double(rows) * dot + Double(rows - 1) * gap + 2 * margin
+        let factor = min(size.width / width, size.height / height)
+        context.translateBy(x: (size.width - width * factor) / 2, y: (size.height - height * factor) / 2)
+        context.scaleBy(x: factor, y: factor)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) else { return }
+        var cells: [(CGPath, CGColor, Double, Double)] = []
+        for row in 0..<rows {
+            for col in 0..<columns {
+                let sample = sample(row: row, col: col)
+                let cellSize = dot * sample.scale
+                let rect = CGRect(x: margin + Double(col) * (dot + gap) + (dot - cellSize) / 2,
+                                  y: margin + Double(row) * (dot + gap) + (dot - cellSize) / 2,
+                                  width: cellSize, height: cellSize)
+                // ported from archie SwarmLayerStrip.swift:1272-1275 (rounded square cores).
+                let path = CGPath(roundedRect: rect, cornerWidth: 1, cornerHeight: 1, transform: nil)
+                let color = CGColor(colorSpace: colorSpace, components: [sample.rgb.0, sample.rgb.1, sample.rgb.2, 1])!
+                cells.append((path, color, sample.opacity, sample.lit))
+            }
+        }
+        // ported from archie SwarmLayerStrip.swift:1245-1298: halos first, cores second.
+        for (path, color, opacity, lit) in cells where lit > 0.01 {
+            for (index, radius) in radii.enumerated().reversed() {
+                context.saveGState()
+                context.setAlpha(opacity * intensity / Double(index + 1))
+                context.setShadow(offset: .zero, blur: radius * lit, color: color)
+                context.addPath(path); context.setFillColor(color); context.fillPath()
+                context.restoreGState()
+            }
+        }
+        for (path, color, opacity, _) in cells {
+            context.saveGState(); context.setAlpha(opacity)
+            context.addPath(path); context.setFillColor(color); context.fillPath()
+            context.restoreGState()
+        }
+    }
+
+    private struct Sample {
+        let scale: Double
+        let opacity: Double
+        let rgb: (Double, Double, Double)
+        let lit: Double
+    }
+    private func rgb(_ hex: UInt32) -> (Double, Double, Double) {
+        (Double((hex >> 16) & 255) / 255, Double((hex >> 8) & 255) / 255, Double(hex & 255) / 255)
+    }
+    private func sample(row: Int, col: Int) -> Sample {
+        if state == .thinking {
+            // ported from archie SwarmMath.swift:576-588: cyan sweep, 1.15s / 0.05 column delay.
+            let period = 1.15
+            let raw = (time - Double(17 - col) * 0.05).truncatingRemainder(dividingBy: period)
+            let x = (raw >= 0 ? raw : raw + period) / period
+            let value = 0.36 + 0.64 * max(0, cos((x - 0.28) * .pi * 2.6))
+            return Sample(scale: 0.92 + 0.08 * ((value - 0.36) / 0.64), opacity: value, rgb: rgb(0x12d7ff), lit: value)
+        }
+        // ported from archie SwarmMath.swift:211-223,273-276,551-574,600-633.
+        let band = [1.00,0.98,0.95,1.00,0.92,0.96,0.88,0.93,0.86,0.90,0.83,0.87,0.80,0.85,0.78,0.82,0.76,0.80]
+        let thresholds = [0.58, 0.28, 0.0], spans = [0.36, 0.36, 0.30]
+        let c = Double(col)
+        let jitter = 0.72 + 0.28 * sin(time * (6.2 + c * 0.53) + c * 2.1) * (0.6 + 0.4 * sin(time * 2.3 + c))
+        let speaking = state == .speaking
+        let amplitude = speaking ? max(0.12, level * band[col] * (0.80 + 0.20 * jitter) * 1.22)
+                                 : max(0.135, level * band[col] * jitter * 1.30)
+        let lit = min(1, max(0, (amplitude - thresholds[row]) / spans[row]))
+        // ported from archie DesignTokens.swift:286-290 / SwarmMath.swift:618-630.
+        let low: [UInt32] = speaking ? [0xa396ff, 0x6b5bff, 0x201b4c] : [0xff2d95, 0x2b9dff, 0x0d2251]
+        let high: [UInt32] = speaking ? [0xc0aeff, 0xa396ff, 0x6b5bff] : [0xff7a18, 0xff2d95, 0x14ffd6]
+        let a = rgb(low[row]), b = rgb(high[row])
+        return Sample(scale: 0.92 + 0.08 * lit, opacity: 0.10 + 0.90 * lit,
+                      rgb: (a.0 + (b.0 - a.0) * lit, a.1 + (b.1 - a.1) * lit, a.2 + (b.2 - a.2) * lit), lit: lit)
+    }
+}
