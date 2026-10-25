@@ -35,14 +35,14 @@ p{margin:10px 0}header p,.cost,figcaption{color:#b4acc9}.eyebrow{font-size:11px;
 .chip{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:20px;background:#262039;color:#c8c0d8}.proposal{background:#302144;color:#dcc6ff}
 figure{margin:16px 0 18px;min-width:0}img{display:block;max-width:100%;width:100%;height:auto}figcaption{font-size:11px;line-height:1.5;margin:8px 0}
 .rec{border-top:1px solid #4b3c62;margin-top:18px;padding-top:14px}.rec strong{display:block;color:#d6c2ff;font-size:12px}.rec p{margin-bottom:0}
-.tile img{max-width:280px;margin:auto}.closed img{max-width:404px;margin:auto}.timeline img{max-width:640px;margin:auto}
-.motion .ra-stage,.motion .strip{max-width:var(--native-width);margin-left:auto;margin-right:auto}.motion .ra-controls{justify-content:center;flex-wrap:wrap}.strip img{max-width:100%}.cost{margin-top:16px}
+.tile img{max-width:280px;margin:auto}.closed img{max-width:404px;margin:auto}.timeline img{max-width:640px;margin:auto}.deck img,.wide img{max-width:924px;margin:auto}
+.motion .ra-stage,.motion .strip,.motion .ra-frames-view{max-width:var(--native-width);margin-left:auto;margin-right:auto}.motion .ra-controls{justify-content:center;flex-wrap:wrap}.strip img{max-width:100%}.cost{margin-top:16px}
 @media(max-width:600px){main{padding:20px 12px 40px}.card{padding:16px}h1{font-size:27px}.rc-status-msg{white-space:normal!important}}
 </style></head><body><main>
 <header><div class="eyebrow">Notch · round 3</div><h1>The deck without filler. Archie when it’s closed.</h1><p>Music stays wide. Events replace the date tile. Market charts get sparklines. Click the proposals you want, then Send.</p></header>
 <section class="card"><h2>§0 BASELINE</h2>
 <span class="chip">Reference · last round</span><h3>The deck you asked to simplify</h3><p>Drop the apps, weather and date tile. Keep the wide music tile.</p>'''
-page+=still('r2-deck.png','Last round’s deck with music, date, weather and apps','last round’s unchanged deck')
+page+=still('r2-deck.png','Last round’s deck with music, date, weather and apps','last round’s unchanged deck','deck')
 page+='''<p class="cost"><strong>Costs:</strong> Space goes to apps, weather and a date you already have in the menu bar.</p>
 <span class="chip">Reference · today's event timeline</span><h3>Your current event timeline</h3><p>The event timeline Boring Notch shows today; the proposals reuse this exact view inside the deck.</p>'''
 page+=still('today-events.png','Current Boring Notch event list: Design review, Archie hardware session and Call with Sergey','the current event list with three example events today','timeline')
@@ -50,7 +50,7 @@ page+='''<p class="cost"><strong>Costs:</strong> Longer event lists need scrolli
 <span class="chip">Reference · selected last round</span><h3>The closed listening look you selected</h3>'''
 page+=still('r2-closed-listening-f0.png','Selected closed notch with listening wings','one reference frame; its moving version is in E2 below','closed')
 page+='<p class="cost"><strong>Costs:</strong> Covers 180 pt of menu bar while Archie is active.</p></section>'
-page+=card('deck-v2','E1 — The deck, no filler','Just music, today’s event timeline and the indices. Face ID stays in the top row. This preview uses E3b’s mini-cards for the indices.',still('e1.png','Native deck with wide music, the existing event list and three index mini-cards','a still layout comparison'),'924 pt wide while open, nothing else.')
+page+=card('deck-v2','E1 — The deck, no filler','Just music, today’s event timeline and the indices. Face ID stays in the top row. This preview uses E3b’s mini-cards for the indices.',still('e1.png','Native deck with wide music, the existing event list and three index mini-cards','a still layout comparison','deck'),'924 pt wide while open, nothing else.')
 page+=card('indices-rows','E3a — Indices, rows with sparklines','Three rows, with a small chart beside each name and the value on the right. The preview uses example numbers.',still('e3a.png','Three index rows with green and red sparklines','fixed numbers and chart history for comparing layouts','tile'),'Dense; the sparkline is small.')
 page+=card('indices-cards','E3b — Indices, three mini-cards','A small card for each index, with its chart underneath. The preview uses the same example numbers and chart history as E3a.',still('e3b.png','S&amp;P 500, NASDAQ and DOW mini-cards with sparklines','fixed numbers and chart history for comparing layouts','tile'),'Values are a size smaller than E3a.',rec('It reads like the Stocks widget you already know. The chart carries the colour, and nothing is a text table.'))
 page+=card('closed-states','E2 — Archie owns the closed notch','The notch is hers while she listens, thinks or speaks; nothing opens, nothing to hover. Listening keeps the look you selected.', ''.join(strip('e2'+s,label,404) for s,label in [('l','Listening'),('s','Speaking'),('t','Thinking')]),'180 pt of menu bar covered while she is active.')
