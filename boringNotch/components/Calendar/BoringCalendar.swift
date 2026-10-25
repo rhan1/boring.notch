@@ -331,34 +331,35 @@ struct EventListView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            Group {
-                if reviewSnapshot {
-                    // Native row insets of the plain macOS list. Eager rows make
-                    // all supplied content available without a window or runloop.
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            ForEach(filteredEvents) { event in
-                                eventRow(event)
-                                    .padding(.leading, -5)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .overlay(alignment: .bottom) { Color.gray.opacity(0.2).frame(height: 0.5) }
-                            }
-                        }
+        Group {
+            if reviewSnapshot {
+                // Render only the visible, static slice. Platform scrolling
+                // containers cannot paint into ImageRenderer without a window.
+                VStack(spacing: 0) {
+                    ForEach(filteredEvents) { event in
+                        eventRow(event)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, -5)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .overlay(alignment: .bottom) { Color.gray.opacity(0.2).frame(height: 0.5) }
                     }
-                } else {
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+            } else {
+                ScrollViewReader { proxy in
                     List { eventButtons }
                         .listStyle(.plain)
                         .scrollIndicators(.never)
                         .scrollContentBackground(.hidden)
                         .background(Color.clear)
+                        .onAppear { scrollToRelevantEvent(proxy: proxy) }
+                        .onChange(of: filteredEvents) { _, _ in
+                            scrollToRelevantEvent(proxy: proxy)
+                        }
                 }
-            }
-            .onAppear { if !reviewSnapshot { scrollToRelevantEvent(proxy: proxy) } }
-            .onChange(of: filteredEvents) { _, _ in
-                if !reviewSnapshot { scrollToRelevantEvent(proxy: proxy) }
             }
         }
         Spacer(minLength: 0)
