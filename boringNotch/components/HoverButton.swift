@@ -12,12 +12,13 @@ struct HoverButton: View {
     var iconColor: Color = .white;
     var scale: Image.Scale = .medium
     var action: () -> Void
+    var circleSize: CGFloat? = nil
     var contentTransition: ContentTransition = .symbolEffect;
     
     @State private var isHovering = false
 
     var body: some View {
-        let size = CGFloat(scale == .large ? 40 : 30)
+        let size = circleSize ?? CGFloat(scale == .large ? 40 : 30)
         
         Button(action: action) {
             Rectangle()
@@ -26,13 +27,13 @@ struct HoverButton: View {
                 .frame(width: size, height: size)
                 .overlay {
                     Capsule()
-                        .fill(isHovering ? Color.gray.opacity(0.2) : .clear)
+                        .fill(circleSize != nil ? Color.white.opacity(isHovering ? 0.3 : 0.2) : (isHovering ? Color.gray.opacity(0.2) : .clear))
                         .frame(width: size, height: size)
                         .overlay {
                             Image(systemName: icon)
                                 .foregroundColor(iconColor)
                                 .contentTransition(contentTransition)
-                                .font(scale == .large ? .largeTitle : .body)
+                                .font(circleSize != nil ? .system(size: 12, weight: .semibold) : (scale == .large ? .largeTitle : .body))
                         }
                 }
         }
