@@ -21,7 +21,7 @@ final class ArchieVoiceFeed: ObservableObject {
     private var lastMessage: Date?
     private var lastAck = Date.distantPast
     private var observer: NSObjectProtocol?
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
     private var preference: AnyCancellable?
     private let center: DistributedNotificationCenter
 
@@ -43,7 +43,7 @@ final class ArchieVoiceFeed: ObservableObject {
         if !enabled {
             if let observer { center.removeObserver(observer) }
             observer = nil
-            timer?.invalidate()
+            timer?.cancel()
             timer = nil
             // Preference off must not send an ack, including this transition.
             state = .off
@@ -55,9 +55,17 @@ final class ArchieVoiceFeed: ObservableObject {
             // DNC's main queue callback stays synchronous with the probe's RunLoop.
             MainActor.assumeIsolated { self?.receive(notification) }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+    }
+
+    private func startHeartbeat() {
+        guard timer == nil else { return }
+        let heartbeat = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        heartbeat.schedule(deadline: .now() + 1.0 / 60, repeating: 1.0 / 60, leeway: .nanoseconds(0))
+        heartbeat.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.tick() }
         }
+        heartbeat.resume()
+        timer = heartbeat
     }
 
     private func receive(_ notification: Notification) {
@@ -75,12 +83,15 @@ final class ArchieVoiceFeed: ObservableObject {
             if next == .off { level = 0 }
             ack()
         }
+        if next == .off { timer?.cancel(); timer = nil }
+        else { startHeartbeat() }
     }
 
     private func tick() {
         guard Defaults[.archieNotch], state != .off else { return }
         if let lastMessage, Date().timeIntervalSince(lastMessage) >= 2 {
             staleAfter = Date().timeIntervalSince(lastMessage)
+            timer?.cancel(); timer = nil
             state = .off
             level = 0
             if states.last != .off { states.append(.off) }
