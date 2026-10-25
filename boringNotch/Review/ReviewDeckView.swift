@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReviewDeckView: View {
     let fixtures: ReviewFixtures
+    let eventsSnapshot: NSImage
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 8) {
@@ -12,7 +13,7 @@ struct ReviewDeckView: View {
             }.frame(height: 24)
             HStack(spacing: 12) {
                 music
-                ReviewEventsTile()
+                Image(nsImage: eventsSnapshot).resizable().frame(width: 280, height: 120)
                 ReviewIndicesView(variant: .cards)
             }
         }
@@ -64,7 +65,7 @@ struct ReviewEventsTile: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Today").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.reviewHex(0x8e8e93))
                 .frame(height: 14, alignment: .leading)
-            EventListView(events: ReviewFixtures.events, reviewSnapshot: true)
+            EventListView(events: ReviewFixtures.events)
                 .frame(width: 256, height: 78, alignment: .top).clipped()
         }
         .padding(12)
@@ -76,7 +77,7 @@ struct ReviewEventsTile: View {
 
 struct ReviewTodayEventsView: View {
     var body: some View {
-        VStack { EventListView(events: ReviewFixtures.events, reviewSnapshot: true) }
+        VStack { EventListView(events: ReviewFixtures.events) }
             .padding(20).frame(width: 640, height: 190)
             .background(Color.black)
             .clipShape(NotchShape(topCornerRadius: 19, bottomCornerRadius: 24))

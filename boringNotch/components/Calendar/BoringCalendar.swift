@@ -265,7 +265,7 @@ struct EmptyEventsView: View {
 
 struct EventListView: View {
     @Environment(\.openURL) private var openURL
-    // Resolve services only when a reminder is toggled, not when displaying supplied events.
+    // Display supplied events without creating live calendar services.
     private var calendarManager: CalendarManager { CalendarManager.shared }
     let events: [EventModel]
     @Default(.autoScrollToNextEvent) private var autoScrollToNextEvent
@@ -309,57 +309,34 @@ struct EventListView: View {
         }
     }
 
-    // AppKit's List draws a forbidden-placeholder in ImageRenderer and cannot be
-    // captured windowlessly by NSHostingView. Snapshot only its platform container;
-    // the actual event buttons, row view, fonts, colours and filtering stay shared.
-    var reviewSnapshot = false
-
-    private var eventButtons: some View {
-        ForEach(filteredEvents) { event in
-            Button(action: {
-                if let url = event.calendarAppURL() { openURL(url) }
-            }) {
-                eventRow(event)
-            }
-            .id(event.id)
-            .padding(.leading, -5)
-            .buttonStyle(PlainButtonStyle())
-            .listRowSeparator(.automatic)
-            .listRowSeparatorTint(.gray.opacity(0.2))
-            .listRowBackground(Color.clear)
-        }
-    }
-
     var body: some View {
-        Group {
-            if reviewSnapshot {
-                // Render only the visible, static slice. Platform scrolling
-                // containers cannot paint into ImageRenderer without a window.
-                VStack(spacing: 0) {
-                    ForEach(filteredEvents) { event in
-                        eventRow(event)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, -5)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .overlay(alignment: .bottom) { Color.gray.opacity(0.2).frame(height: 0.5) }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .clipped()
-            } else {
-                ScrollViewReader { proxy in
-                    List { eventButtons }
-                        .listStyle(.plain)
-                        .scrollIndicators(.never)
-                        .scrollContentBackground(.hidden)
-                        .background(Color.clear)
-                        .onAppear { scrollToRelevantEvent(proxy: proxy) }
-                        .onChange(of: filteredEvents) { _, _ in
-                            scrollToRelevantEvent(proxy: proxy)
+        ScrollViewReader { proxy in
+            List {
+                ForEach(filteredEvents) { event in
+                    Button(action: {
+                        if let url = event.calendarAppURL() {
+                            openURL(url)
                         }
+                    }) {
+                        eventRow(event)
+                    }
+                    .id(event.id)
+                    .padding(.leading, -5)
+                    .buttonStyle(PlainButtonStyle())
+                    .listRowSeparator(.automatic)
+                    .listRowSeparatorTint(.gray.opacity(0.2))
+                    .listRowBackground(Color.clear)
                 }
+            }
+            .listStyle(.plain)
+            .scrollIndicators(.never)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
+            .onAppear {
+                scrollToRelevantEvent(proxy: proxy)
+            }
+            .onChange(of: filteredEvents) { _, _ in
+                scrollToRelevantEvent(proxy: proxy)
             }
         }
         Spacer(minLength: 0)

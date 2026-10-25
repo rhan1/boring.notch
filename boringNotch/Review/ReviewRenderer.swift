@@ -42,9 +42,37 @@ enum ReviewRenderer {
             // The normal-launch path never installs this observer or replacement.
             ReviewWindowAudit.install()
             let fixtures = try ReviewFixtures()
+            NSApplication.shared.setActivationPolicy(.prohibited)
             let out = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
             // Keep the closed size fixture stable across cold builds and displays.
             var rendered: [(Entry, Data)] = []
+            // AppKit List requires a hosting window. These event-only windows are
+            // deferred, never ordered, and closed before any files are written.
+            func captureEvents<V: View>(_ view: V, size: CGSize) throws -> CGImage {
+                let hosting = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                    styleMask: .borderless, backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                window.contentView = hosting
+                hosting.frame = CGRect(origin: .zero, size: size)
+                hosting.layoutSubtreeIfNeeded()
+                // Allow the actual List to populate and its normal scroll action to settle.
+                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+                hosting.layoutSubtreeIfNeeded()
+                guard !window.isVisible, let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
+                    pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+                    throw ReviewError.invalid("Cannot allocate invisible events capture")
+                }
+                bitmap.size = size
+                hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+                guard !window.isVisible, let cg = bitmap.cgImage else {
+                    throw ReviewError.invalid("Invisible events capture failed")
+                }
+                return cg
+            }
             func render<V: View>(_ view: V, file: String, name: String, variant: String, frame: Int? = nil,
                                  fixture: String, size: CGSize) throws {
                 let renderer = ImageRenderer(content: view.id(file).environment(\.colorScheme, .dark))
@@ -59,9 +87,13 @@ enum ReviewRenderer {
                     sha: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
                     widthPoints: Int(size.width), heightPoints: Int(size.height), scale: 2), data))
             }
-            try render(ReviewTodayEventsView(), file: "today-events.png", name: "EventListView", variant: "today-events",
+            let todaySize = CGSize(width: 640, height: 190)
+            let today = NSImage(cgImage: try captureEvents(ReviewTodayEventsView(), size: todaySize), size: todaySize)
+            try render(Image(nsImage: today).resizable().frame(width: 640, height: 190), file: "today-events.png", name: "EventListView", variant: "today-events",
                 fixture: "ReviewFixtures/v3/events/today/3", size: CGSize(width: 640, height: 190))
-            try render(ReviewDeckView(fixtures: fixtures), file: "e1.png", name: "ReviewDeckView", variant: "deck-v2",
+            let tileSize = CGSize(width: 280, height: 120)
+            let events = NSImage(cgImage: try captureEvents(ReviewEventsTile(), size: tileSize), size: tileSize)
+            try render(ReviewDeckView(fixtures: fixtures, eventsSnapshot: events), file: "e1.png", name: "ReviewDeckView", variant: "deck-v2",
                 fixture: "ReviewFixtures/v3", size: CGSize(width: 924, height: 200))
             for (variant, stem) in [(ReviewIndicesView.Variant.rows, "e3a"), (.cards, "e3b")] {
                 try render(ReviewIndicesView(variant: variant), file: "\(stem).png", name: "ReviewIndicesView", variant: stem,
@@ -96,14 +128,16 @@ enum ReviewRenderer {
                 }
             }
             print("GLOW opacity_min=\(allOpacities.min()!) opacity_max=\(allOpacities.max()!) from_frame_luminance=1")
-            guard ReviewWindowAudit.created == 0 else { throw ReviewError.invalid("Render created an NSWindow") }
+            let visibleWindows = NSApplication.shared.windows.filter { $0.isVisible }.count
+            guard visibleWindows == 0 else { throw ReviewError.invalid("Render left a visible NSWindow") }
+            guard ReviewWindowAudit.created == 2 else { throw ReviewError.invalid("Unexpected window outside event captures") }
             // Validate/render the entire set in memory before writing; missing fixtures write nothing.
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             for (entry, data) in rendered { try data.write(to: out.appendingPathComponent(entry.file), options: .atomic) }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(rendered.map(\.0)).write(to: out.appendingPathComponent("MANIFEST.json"), options: .atomic)
-            print("RENDER files=\(rendered.count) scale=2 windows_created=\(ReviewWindowAudit.created)")
+            print("RENDER files=\(rendered.count) scale=2 windows_visible=\(visibleWindows) windows_created=\(ReviewWindowAudit.created)")
             exit(0)
         } catch {
             fputs("Review render failed: \(error)\n", stderr)
