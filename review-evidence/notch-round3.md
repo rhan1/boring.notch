@@ -1,5 +1,5 @@
 # notch-round3 report
-STATUS: RUNNING lane R2
+STATUS: RUNNING lane V
 
 ## Dated log
 - 2026-10-25 21:49 +08: read report and git log first; base 9c5ea38, clean wt/notch-round3. Three deliverables: R1, R2, V. Read round-2 spec and visual-review-pages skill. No visible browser or live service checks. Attempt 2 explicitly requires mechanical dispatches.
@@ -25,7 +25,25 @@ R1 CONTROL missing_entry=fail wrong_size=fail repeated_motion=fail
 - Full controls passed (raw/r1-verification.log); all24 source frames match originals byte for byte. Build exit0, render exit0. No offscreen fallback needed.
 
 ## R2
-RUNNING — mechanical document review dispatched; manager QA pending.
+DONE
+R2 QA pass=true warnings=0
+R2 CONTROL broken_copy=fail
+R2 STRUCTURE cards=8 chipped_costed=8 proposals=7 strips=8 frames_per_strip=8 recommendations_inside=2 manifest=70 scripts_unchanged=2
+- Both1078px pane and620px width passed: failures=[], warnings=[]. Mandatory fullpage and3x screenshots in raw/qa and raw/qa-620; final fullpage and3x crop inspected. Broken copy removes8 listening PNGs, returns pass=false (missing images/render fit), raw/qa-red and raw/r2-qa-red.log. Only the specified headless QA script used browser internals; no interactive browser or review-open.sh.
+- Antigravity page task returned actual generator/constants files; syntax and diff checked, no fabrication. Manager corrected obsolete capture prose to match the successful unchanged native List capture and reran generator/QA. Source harness scripts copied byte-for-byte. Repeated native renders have identical hashes (all68).
+- Eyeball baseline deck: prior apps/weather/date and the retained wide music are clearly visible, reference chip and cost present.
+- Eyeball baseline events: all3 real native event rows and times, with the current open-notch shape; reference chip and scrolling cost present.
+- Eyeball baseline closed: selected listening frame labelled as static reference and linked in prose to E2 motion.
+- Eyeball E1: Today header uncut, padded native list shows final2 rows after normal auto-scroll, music unchanged, E3b charts readable.
+- Eyeball E3a: three dense but readable rows, small green/red sparklines and full right-aligned values.
+- Eyeball E3b: three separated mini-cards, full values and clean sparklines; recommendation inside this card.
+- Eyeball E2: Listening, Speaking and Thinking each labelled with8-frame playback, original wing geometry preserved.
+- Eyeball E2b: visibly taller wings and larger real listening waveform, 14pt cost stated.
+- Eyeball E4: purple/blue/subdued-purple feathered glow hugging black hardware, state/energy visible; hardware limitation stated.
+- Eyeball E4b: listening wings plus halo, recommendation inside this card and busiest-look cost explicit.
+- Eyeball §Decided: plain information section, no hook, no glass or Archie tile; one visual owner stated.
+- Exact geometry, palette, fonts, data formulas,0.2s offscreen layout settling, scale2 bitmap capture, dimensions and motion controls documented in page.md. Three existing EventModel memberwise initializers, no EventKit objects/store/access.
+SKIP-VERIFY: worker page build — architect runs the browser
 
 ## V
-NOT STARTED
+RUNNING — cold build, identical-hash replay, QA, isolation, clean tree and staged bundle pending.
