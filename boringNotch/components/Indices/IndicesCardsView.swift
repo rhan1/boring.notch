@@ -5,8 +5,12 @@ struct IndicesCardsView: View {
     private let grey = Color.reviewHex(0x8e8e93)
 
     private func color(_ quote: IndexQuote) -> Color {
-        guard quote.series.count >= 2, let change = quote.changePercent, change != 0 else { return grey }
+        guard let change = quote.changePercent, change != 0 else { return grey }
         return Color.reviewHex(change > 0 ? 0x30d158 : 0xff453a)
+    }
+
+    private func lineColor(_ quote: IndexQuote) -> Color {
+        quote.series.count < 2 ? grey : color(quote)
     }
 
     var body: some View {
@@ -22,9 +26,9 @@ struct IndicesCardsView: View {
                     Spacer(minLength: 0)
                     ZStack {
                         SparklineShape(points: quote.normalizedSeries, area: true)
-                            .fill(LinearGradient(colors: [color(quote).opacity(0.25), color(quote).opacity(0)], startPoint: .top, endPoint: .bottom))
+                            .fill(LinearGradient(colors: [lineColor(quote).opacity(0.25), lineColor(quote).opacity(0)], startPoint: .top, endPoint: .bottom))
                         SparklineShape(points: quote.normalizedSeries)
-                            .stroke(color(quote), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                            .stroke(lineColor(quote), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                     }.frame(width: 68, height: 28)
                 }
                 .padding(8).frame(width: 84, height: 104)
