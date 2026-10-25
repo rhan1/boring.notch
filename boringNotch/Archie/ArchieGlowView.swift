@@ -6,11 +6,12 @@ struct ArchieGlowView: View {
     let state: ArchieVoiceState
     let level: Double
     let phase: Double
+    var time: Double? = nil
     var notchWidth: CGFloat = 404
     var notchHeight: CGFloat = 38
 
     private var opacity: Double {
-        state == .thinking ? 0.525 + 0.175 * sin(phase * 6 / 1.8 * .pi * 2) : 0.35 + 0.5 * level
+        state == .thinking ? 0.525 + 0.175 * sin((time ?? phase * 6) / 1.8 * .pi * 2) : 0.35 + 0.5 * level
     }
     var body: some View {
         let gradient = AngularGradient(colors: state.glowColors + [state.glowColors[0]],

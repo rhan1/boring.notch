@@ -24,7 +24,7 @@ struct ArchieClosedView: View {
     @ViewBuilder private func surface(time: Double, phase: Double) -> some View {
         ZStack(alignment: .top) {
             if includesGlow {
-                ArchieGlowView(state: state, level: level, phase: phase,
+                ArchieGlowView(state: state, level: level, phase: phase, time: time,
                                notchWidth: notchWidth + 180, notchHeight: notchHeight)
             }
             HStack(spacing: 0) {

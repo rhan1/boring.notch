@@ -135,6 +135,7 @@ struct ContentView: View {
                             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                                 ArchieGlowView(state: archieFeed.state, level: archieFeed.level,
                                     phase: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6,
+                                    time: timeline.date.timeIntervalSinceReferenceDate,
                                     notchWidth: vm.closedNotchSize.width + 180, notchHeight: vm.effectiveClosedNotchHeight)
                             }
                             .allowsHitTesting(false)
