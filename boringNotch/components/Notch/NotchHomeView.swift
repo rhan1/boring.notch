@@ -514,7 +514,7 @@ struct MusicSliderView: View {
             .fontWeight(.semibold)
             .foregroundColor(
                 Defaults[.playerColorTinting]
-                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.6) : .gray
+                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.6) : .white
             )
             .font(.system(size: 8, weight: .semibold))
         }
