@@ -3,6 +3,8 @@ import Foundation
 
 // Foundation-only poster; no app, windows, microphone or audio.
 // --stop-after is the stale-feed control (exits without posting off).
+Thread.current.qualityOfService = .userInteractive
+let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Bounded offline Archie voice IPC probe")
 let args = CommandLine.arguments
 let stopAfter: Double? = args.firstIndex(of: "--stop-after").flatMap { i in
     i + 1 < args.count ? Double(args[i + 1]) : nil
@@ -21,3 +23,6 @@ while true {
     if state == "off" { break }
     Thread.sleep(forTimeInterval: 1.0 / 30)
 }
+
+print("POST tx=\(sequence)")
+ProcessInfo.processInfo.endActivity(activity)

@@ -51,7 +51,7 @@ final class ArchieVoiceFeed: ObservableObject {
             return
         }
         guard observer == nil else { return }
-        observer = center.addObserver(forName: Self.stateName, object: nil, queue: .main) { [weak self] notification in
+        observer = center.addObserver(forName: Self.stateName, object: nil, queue: nil) { [weak self] notification in
             // DNC's main queue callback stays synchronous with the probe's RunLoop.
             MainActor.assumeIsolated { self?.receive(notification) }
         }

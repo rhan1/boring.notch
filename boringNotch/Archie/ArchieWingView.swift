@@ -29,8 +29,30 @@ struct ArchieWingView: View {
     let time: Double
 
     var body: some View {
-        Canvas { context, size in
-            context.withCGContext { cg in draw(in: cg, size: size) }
+        Group {
+            if state == .thinking {
+                // ported from archie Rendering.swift:889-916: the selected v29
+                // thinking reference uses SwiftUI's two stacked colour shadows.
+                VStack(spacing: 0.8) {
+                    ForEach(0..<3) { row in
+                        HStack(spacing: 0.8) {
+                            ForEach(0..<18) { col in
+                                let value = sample(row: row, col: col)
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Color.archieP3(0x12d7ff))
+                                    .frame(width: 4.4, height: 4.4)
+                                    .scaleEffect(value.scale).opacity(value.opacity)
+                                    .shadow(color: Color.archieP3(0x12d7ff), radius: 3 * value.lit)
+                                    .shadow(color: Color.archieP3(0x12d7ff), radius: 7 * value.lit)
+                            }
+                        }
+                    }
+                }.padding(12).scaleEffect(76 / 116.8)
+            } else {
+                Canvas { context, size in
+                    context.withCGContext { cg in draw(in: cg, size: size) }
+                }
+            }
         }.frame(width: 76, height: 30)
     }
 
