@@ -91,6 +91,7 @@ final class ArchieVoiceFeed: ObservableObject {
         guard Defaults[.archieNotch], state != .off else { return }
         if let lastMessage, Date().timeIntervalSince(lastMessage) >= 2 {
             staleAfter = Date().timeIntervalSince(lastMessage)
+            NSLog("STALE off_after_s=%.1f", staleAfter ?? 0)
             timer?.cancel(); timer = nil
             state = .off
             level = 0
@@ -108,7 +109,11 @@ final class ArchieVoiceFeed: ObservableObject {
     }
 
     static func nextLevel(current: Double, incoming: Double, dt: Double) -> Double {
-        0.35 * min(1, max(0, incoming)) + 0.65 * current
+        let incoming = min(1, max(0, incoming))
+        guard incoming < current else { return incoming }
+        // A 40 ms release reaches within 5%% of the incoming value in 120 ms.
+        let release = exp(-max(0, dt) / 0.040)
+        return incoming + release * (current - incoming)
     }
 
     static func probe(arguments: [String]) -> Never {
