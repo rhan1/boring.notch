@@ -76,7 +76,7 @@ final class ArchieVoiceFeed: ObservableObject {
               abs(Date().timeIntervalSince1970 - timestamp) < 2 else { return }
         received += 1
         lastMessage = Date()
-        level = 0.35 * min(1, max(0, incoming)) + 0.65 * level
+        level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
         if states.last != next { states.append(next) }
         if state != next {
             state = next
@@ -107,7 +107,12 @@ final class ArchieVoiceFeed: ObservableObject {
         acknowledgements += 1
     }
 
+    static func nextLevel(current: Double, incoming: Double, dt: Double) -> Double {
+        0.35 * min(1, max(0, incoming)) + 0.65 * current
+    }
+
     static func probe(arguments: [String]) -> Never {
+        if arguments.contains("--archie-meter-probe") { meterProbe() }
         guard let index = arguments.firstIndex(of: "--archie-feed-probe"),
               arguments.count > index + 1, let duration = Double(arguments[index + 1]), duration > 0 else {
             fputs("Usage: boringNotch --archie-feed-probe <seconds> [--disabled]\n", stderr); exit(2)
@@ -129,6 +134,16 @@ final class ArchieVoiceFeed: ObservableObject {
         print("FEED rx=\(feed.received) ack_tx=\(feed.acknowledgements) states=\(feed.states.map(\.rawValue).joined(separator: ","))")
         if let stale = feed.staleAfter { print(String(format: "STALE off_after_s=%.1f", stale)) }
         feed.stop()
+        exit(0)
+    }
+
+    private static func meterProbe() -> Never {
+        let sequence = [0.2, 0.2, 0.9, 0.2, 0.2]
+        let values = sequence.reduce(into: (current: 0.0, peak: 0.0)) { result, incoming in
+            result.current = nextLevel(current: result.current, incoming: incoming, dt: 1.0 / 30)
+            result.peak = max(result.peak, result.current)
+        }
+        print(String(format: "wing_peak=%.2f", values.peak))
         exit(0)
     }
 }
