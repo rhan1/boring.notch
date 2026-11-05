@@ -23,6 +23,8 @@ final class ArchieVoiceFeed: ObservableObject {
     private(set) var states: [ArchieVoiceState] = []
     private(set) var staleAfter: Double?
     private var lastMessage: Date?
+    private var previousTs: Double?
+    private var previousReceivedAt: Double?
     private var lastAck = Date.distantPast
     private var observer: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
@@ -52,6 +54,8 @@ final class ArchieVoiceFeed: ObservableObject {
             // Preference off must not send an ack, including this transition.
             state = .off
             level = 0
+            previousTs = nil
+            previousReceivedAt = nil
             resetColumns()
             return
         }
@@ -80,8 +84,13 @@ final class ArchieVoiceFeed: ObservableObject {
               info["seq"] is Int, let timestamp = info["ts"] as? Double, timestamp.isFinite,
               abs(Date().timeIntervalSince1970 - timestamp) < 2 else { return }
         received += 1
-        lastMessage = Date()
-        level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
+        let now = Date()
+        lastMessage = now
+        let receivedAt = now.timeIntervalSince1970
+        let dt = Self.smoothingStep(previousTs: previousTs, ts: timestamp, receivedAt: receivedAt, previousReceivedAt: previousReceivedAt)
+        previousTs = timestamp
+        previousReceivedAt = receivedAt
+        level = Self.nextLevel(current: level, incoming: incoming, dt: dt)
         if ArchiePolish.isOn {
             tone = ArchieColumnMeter.tone(from: info)
             if next == .dictating {
@@ -92,10 +101,18 @@ final class ArchieVoiceFeed: ObservableObject {
         if states.last != next { states.append(next) }
         if state != next {
             state = next
-            if next == .off { level = 0 }
+            if next == .off {
+                level = 0
+                previousTs = nil
+                previousReceivedAt = nil
+            }
             ack()
         }
-        if next == .off { timer?.cancel(); timer = nil }
+        if next == .off {
+            timer?.cancel(); timer = nil
+            previousTs = nil
+            previousReceivedAt = nil
+        }
         else { startHeartbeat() }
     }
 
@@ -107,6 +124,8 @@ final class ArchieVoiceFeed: ObservableObject {
             timer?.cancel(); timer = nil
             state = .off
             level = 0
+            previousTs = nil
+            previousReceivedAt = nil
             resetColumns()
             if states.last != .off { states.append(.off) }
             ack()
@@ -135,6 +154,18 @@ final class ArchieVoiceFeed: ObservableObject {
         center.postNotificationName(Self.ackName, object: nil,
             userInfo: ["ts": lastAck.timeIntervalSince1970, "version": "2.8.4"], deliverImmediately: true)
         acknowledgements += 1
+    }
+
+    static func smoothingStep(previousTs: Double?, ts: Double?, receivedAt: Double, previousReceivedAt: Double?) -> Double {
+        let elapsed: Double
+        if let ts, let previousTs {
+            elapsed = ts - previousTs
+        } else if let previousReceivedAt {
+            elapsed = receivedAt - previousReceivedAt
+        } else {
+            elapsed = 1.0 / 30
+        }
+        return min(0.1, max(1.0 / 60, elapsed))
     }
 
     static func nextLevel(current: Double, incoming: Double, dt: Double) -> Double {
