@@ -10,6 +10,8 @@ struct ArchieClosedView: View {
     var time: Double? = nil
     var glowPhase: Double? = nil
     var includesGlow = true
+    var tone: Double = 0.5
+    var columnHeights: [Double] = []
 
     var body: some View {
         if let time, let glowPhase { surface(time: time, phase: glowPhase) }
@@ -28,7 +30,7 @@ struct ArchieClosedView: View {
                                notchWidth: notchWidth + 180, notchHeight: notchHeight)
             }
             HStack(spacing: 0) {
-                ArchieWingView(state: state, level: level, time: time).frame(width: 90, height: notchHeight)
+                ArchieWingView(state: state, level: level, time: time, tone: tone, columnHeights: columnHeights).frame(width: 90, height: notchHeight)
                 Color.clear.frame(width: notchWidth, height: notchHeight)
                 Text(state.label).font(.system(size: 12, weight: .bold))
                     .foregroundStyle(state.glowColors[0]).frame(width: 90, height: notchHeight)

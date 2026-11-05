@@ -14,6 +14,10 @@ final class ArchieVoiceFeed: ObservableObject {
     static let ackName = Notification.Name("com.archie.notch.ack")
     @Published private(set) var state: ArchieVoiceState = .off
     @Published private(set) var level: Double = 0
+    @Published private(set) var tone: Double = 0.5
+    @Published private(set) var columnHeights: [Double] = []
+    private var columnMeter = ArchieColumnMeter()
+    private var lastColumnUpdate: Date?
     private(set) var received = 0
     private(set) var acknowledgements = 0
     private(set) var states: [ArchieVoiceState] = []
@@ -48,6 +52,7 @@ final class ArchieVoiceFeed: ObservableObject {
             // Preference off must not send an ack, including this transition.
             state = .off
             level = 0
+            resetColumns()
             return
         }
         guard observer == nil else { return }
@@ -77,6 +82,13 @@ final class ArchieVoiceFeed: ObservableObject {
         received += 1
         lastMessage = Date()
         level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
+        if ArchiePolish.isOn {
+            tone = ArchieColumnMeter.tone(from: info)
+            if next == .dictating {
+                if state != .dictating { resetColumns() }
+                updateColumns()
+            } else { resetColumns() }
+        }
         if states.last != next { states.append(next) }
         if state != next {
             state = next
@@ -95,9 +107,26 @@ final class ArchieVoiceFeed: ObservableObject {
             timer?.cancel(); timer = nil
             state = .off
             level = 0
+            resetColumns()
             if states.last != .off { states.append(.off) }
             ack()
-        } else if Date().timeIntervalSince(lastAck) >= 0.5 { ack() }
+        } else {
+            if ArchiePolish.isOn && state == .dictating { updateColumns() }
+            if Date().timeIntervalSince(lastAck) >= 0.5 { ack() }
+        }
+    }
+
+    private func resetColumns() {
+        columnMeter = ArchieColumnMeter()
+        columnHeights = []
+        lastColumnUpdate = nil
+    }
+
+    private func updateColumns() {
+        let now = Date()
+        columnMeter.advance(level: level, tone: tone, dt: lastColumnUpdate.map { now.timeIntervalSince($0) } ?? 1.0 / 30)
+        lastColumnUpdate = now
+        columnHeights = columnMeter.heights
     }
 
     private func ack() {

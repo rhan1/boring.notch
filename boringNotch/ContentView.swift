@@ -335,7 +335,7 @@ struct ContentView: View {
                       } else if showsArchie {
                           ArchieClosedView(state: archieFeed.state, level: archieFeed.level,
                               notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight,
-                              includesGlow: false)
+                              includesGlow: false, tone: archieFeed.tone, columnHeights: archieFeed.columnHeights)
                               // Existing mask includes 14pt padding on either side.
                               .padding(.horizontal, -cornerRadiusInsets.closed.bottom)
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {

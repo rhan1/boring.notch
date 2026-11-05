@@ -12,6 +12,18 @@ extension ArchieVoiceState {
         }
     }
     var glowColors: [Color] { glowHex.map { Color.archieP3($0) } }
+    var polishGlowColors: [Color] {
+        let hex: [UInt32]
+        switch self {
+        case .listening: hex = [0x14ffd6, 0x2b9dff]
+        case .thinking: hex = [0x12d7ff, 0x6366f1]
+        case .speaking: hex = [0x6b5bff, 0xc0aeff]
+        // Retain today's voice-spectrum dictation family (DesignTokens:286–290).
+        case .dictating: hex = glowHex
+        case .off: hex = [0, 0]
+        }
+        return hex.map { Color.archieP3($0) }
+    }
 }
 
 extension Color {
@@ -27,6 +39,8 @@ struct ArchieWingView: View {
     let state: ArchieVoiceState
     let level: Double
     let time: Double
+    var tone: Double = 0.5
+    var columnHeights: [Double] = []
 
     var body: some View {
         Group {
@@ -128,7 +142,14 @@ struct ArchieWingView: View {
         let speaking = state == .speaking
         let amplitude = speaking ? max(0.12, level * band[col] * (0.80 + 0.20 * jitter) * 1.22)
                                  : max(0.135, level * band[col] * jitter * 1.30)
-        let lit = min(1, max(0, (amplitude - thresholds[row]) / spans[row]))
+        let lit: Double
+        if ArchiePolish.isOn && state == .dictating {
+            let height = columnHeights.count == 18 ? columnHeights[col]
+                : ArchieColumnMeter.height(col: col, level: level, tone: tone)
+            lit = min(1, max(0, ArchieColumnMeter.limited(height, col: col, level: level) - Double(2 - row)))
+        } else {
+            lit = min(1, max(0, (amplitude - thresholds[row]) / spans[row]))
+        }
         // ported from archie DesignTokens.swift:286-290 / SwarmMath.swift:618-630.
         let low: [UInt32] = speaking ? [0xa396ff, 0x6b5bff, 0x201b4c] : [0xff2d95, 0x2b9dff, 0x0d2251]
         let high: [UInt32] = speaking ? [0xc0aeff, 0xa396ff, 0x6b5bff] : [0xff7a18, 0xff2d95, 0x14ffd6]

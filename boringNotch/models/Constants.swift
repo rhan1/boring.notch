@@ -107,6 +107,7 @@ extension Defaults.Keys {
     static let showNotHumanFace = Key<Bool>("showNotHumanFace", default: false)
     static let tileShowLabels = Key<Bool>("tileShowLabels", default: false)
     static let archieNotch = Key<Bool>("archieNotch", default: true)
+    static let archiePolishV65 = Key<Bool>("archiePolishV65", default: false)
     static let showIndices = Key<Bool>("showIndices", default: true)
     static let indicesCache = Key<String>("indicesCache", default: "")
     static let showCalendar = Key<Bool>("showCalendar", default: false)
