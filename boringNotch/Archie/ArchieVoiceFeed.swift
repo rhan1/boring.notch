@@ -23,9 +23,6 @@ final class ArchieVoiceFeed: ObservableObject {
     private(set) var states: [ArchieVoiceState] = []
     private(set) var staleAfter: Double?
     private var lastMessage: Date?
-    private var target: Double?
-    private var lastStepAt: Double?
-    private var lastMessageAt: Double?
     private var lastAck = Date.distantPast
     private var observer: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
@@ -55,9 +52,6 @@ final class ArchieVoiceFeed: ObservableObject {
             // Preference off must not send an ack, including this transition.
             state = .off
             level = 0
-            target = nil
-            lastStepAt = nil
-            lastMessageAt = nil
             resetColumns()
             return
         }
@@ -86,15 +80,8 @@ final class ArchieVoiceFeed: ObservableObject {
               info["seq"] is Int, let timestamp = info["ts"] as? Double, timestamp.isFinite,
               abs(Date().timeIntervalSince1970 - timestamp) < 2 else { return }
         received += 1
-        let now = Date()
-        let receivedAt = now.timeIntervalSince1970
-        (level, lastStepAt) = Self.catchUp(level: level, target: target, lastStepAt: lastStepAt,
-            now: receivedAt, lastMessageAt: lastMessageAt, inclusive: false)
+        lastMessage = Date()
         level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
-        target = incoming
-        lastStepAt = receivedAt
-        lastMessageAt = receivedAt
-        lastMessage = now
         if ArchiePolish.isOn {
             tone = ArchieColumnMeter.tone(from: info)
             if next == .dictating {
@@ -105,20 +92,10 @@ final class ArchieVoiceFeed: ObservableObject {
         if states.last != next { states.append(next) }
         if state != next {
             state = next
-            if next == .off {
-                level = 0
-                target = nil
-                lastStepAt = nil
-                lastMessageAt = nil
-            }
+            if next == .off { level = 0 }
             ack()
         }
-        if next == .off {
-            timer?.cancel(); timer = nil
-            target = nil
-            lastStepAt = nil
-            lastMessageAt = nil
-        }
+        if next == .off { timer?.cancel(); timer = nil }
         else { startHeartbeat() }
     }
 
@@ -130,15 +107,10 @@ final class ArchieVoiceFeed: ObservableObject {
             timer?.cancel(); timer = nil
             state = .off
             level = 0
-            target = nil
-            lastStepAt = nil
-            lastMessageAt = nil
             resetColumns()
             if states.last != .off { states.append(.off) }
             ack()
         } else {
-            (level, lastStepAt) = Self.catchUp(level: level, target: target, lastStepAt: lastStepAt,
-                now: Date().timeIntervalSince1970, lastMessageAt: lastMessageAt, inclusive: true)
             if ArchiePolish.isOn && state == .dictating { updateColumns() }
             if Date().timeIntervalSince(lastAck) >= 0.5 { ack() }
         }
@@ -163,21 +135,6 @@ final class ArchieVoiceFeed: ObservableObject {
         center.postNotificationName(Self.ackName, object: nil,
             userInfo: ["ts": lastAck.timeIntervalSince1970, "version": "2.8.4"], deliverImmediately: true)
         acknowledgements += 1
-    }
-
-    static func catchUp(level: Double, target: Double?, lastStepAt: Double?, now: Double, lastMessageAt: Double?, inclusive: Bool) -> (level: Double, lastStepAt: Double?) {
-        guard let target, let lastStepAt, let lastMessageAt, now - lastMessageAt <= 0.1 else { return (level, lastStepAt) }
-        let elapsed = now - lastStepAt
-        // Heartbeats include coincident boundaries; a message owns its boundary.
-        let steps = max(0, Int(inclusive
-            ? floor((elapsed + 1e-9) * 30)
-            : ceil((elapsed - 1e-9) * 30) - 1))
-        var level = level
-        let interval = 1.0 / 30
-        for _ in 0..<steps {
-            level = Self.nextLevel(current: level, incoming: target, dt: interval)
-        }
-        return (level, lastStepAt + Double(steps) * interval)
     }
 
     static func nextLevel(current: Double, incoming: Double, dt: Double) -> Double {
