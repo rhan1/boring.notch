@@ -97,14 +97,14 @@ final class ArchieVoiceFeed: ObservableObject {
             level = 0
             if states.last != .off { states.append(.off) }
             ack()
-        } else if Date().timeIntervalSince(lastAck) >= 1 { ack() }
+        } else if Date().timeIntervalSince(lastAck) >= 0.5 { ack() }
     }
 
     private func ack() {
         guard Defaults[.archieNotch] else { return }
         lastAck = Date()
         center.postNotificationName(Self.ackName, object: nil,
-            userInfo: ["ts": lastAck.timeIntervalSince1970, "version": "2.8.0"], deliverImmediately: true)
+            userInfo: ["ts": lastAck.timeIntervalSince1970, "version": "2.8.4"], deliverImmediately: true)
         acknowledgements += 1
     }
 
