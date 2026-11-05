@@ -25,6 +25,7 @@ final class ArchieVoiceFeed: ObservableObject {
     private var lastMessage: Date?
     private var previousTs: Double?
     private var previousReceivedAt: Double?
+    private var previousTarget: Double?
     private var lastAck = Date.distantPast
     private var observer: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
@@ -56,6 +57,7 @@ final class ArchieVoiceFeed: ObservableObject {
             level = 0
             previousTs = nil
             previousReceivedAt = nil
+            previousTarget = nil
             resetColumns()
             return
         }
@@ -90,7 +92,8 @@ final class ArchieVoiceFeed: ObservableObject {
         let dt = Self.smoothingStep(previousTs: previousTs, ts: timestamp, receivedAt: receivedAt, previousReceivedAt: previousReceivedAt)
         previousTs = timestamp
         previousReceivedAt = receivedAt
-        level = Self.nextLevel(current: level, incoming: incoming, dt: dt)
+        level = Self.advance(current: level, previousTarget: previousTarget, incoming: incoming, dt: dt)
+        previousTarget = incoming
         if ArchiePolish.isOn {
             tone = ArchieColumnMeter.tone(from: info)
             if next == .dictating {
@@ -105,6 +108,7 @@ final class ArchieVoiceFeed: ObservableObject {
                 level = 0
                 previousTs = nil
                 previousReceivedAt = nil
+                previousTarget = nil
             }
             ack()
         }
@@ -112,6 +116,7 @@ final class ArchieVoiceFeed: ObservableObject {
             timer?.cancel(); timer = nil
             previousTs = nil
             previousReceivedAt = nil
+            previousTarget = nil
         }
         else { startHeartbeat() }
     }
@@ -126,6 +131,7 @@ final class ArchieVoiceFeed: ObservableObject {
             level = 0
             previousTs = nil
             previousReceivedAt = nil
+            previousTarget = nil
             resetColumns()
             if states.last != .off { states.append(.off) }
             ack()
@@ -166,6 +172,16 @@ final class ArchieVoiceFeed: ObservableObject {
             elapsed = 1.0 / 30
         }
         return min(0.1, max(1.0 / 60, elapsed))
+    }
+
+    static func advance(current: Double, previousTarget: Double?, incoming: Double, dt: Double) -> Double {
+        var level = current
+        let gap = max(0, dt - 1.0 / 30)
+        if gap > 0, let prev = previousTarget {
+            level = Self.nextLevel(current: level, incoming: prev, dt: gap)
+        }
+        level = Self.nextLevel(current: level, incoming: incoming, dt: min(dt, 1.0 / 30))
+        return level
     }
 
     static func nextLevel(current: Double, incoming: Double, dt: Double) -> Double {
