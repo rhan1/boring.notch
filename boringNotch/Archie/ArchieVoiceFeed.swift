@@ -82,10 +82,10 @@ final class ArchieVoiceFeed: ObservableObject {
         received += 1
         lastMessage = Date()
         level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
+        // Meter-1111 option 2: the posted tone is ignored, so the tall columns stay centred (0.5).
         if ArchiePolish.isOn {
-            tone = ArchieColumnMeter.tone(from: info)
-            if next == .dictating {
-                if state != .dictating { resetColumns() }
+            if ArchieColumnMeter.drives(next) {
+                if state != next { resetColumns() }
                 updateColumns()
             } else { resetColumns() }
         }
@@ -111,7 +111,7 @@ final class ArchieVoiceFeed: ObservableObject {
             if states.last != .off { states.append(.off) }
             ack()
         } else {
-            if ArchiePolish.isOn && state == .dictating { updateColumns() }
+            if ArchieColumnMeter.drives(state) { updateColumns() }
             if Date().timeIntervalSince(lastAck) >= 0.5 { ack() }
         }
     }

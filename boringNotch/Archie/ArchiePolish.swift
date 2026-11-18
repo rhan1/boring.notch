@@ -23,6 +23,12 @@ struct ArchieColumnMeter {
     private static let quietColumn = curves.indices.min { curves[$0].gain < curves[$1].gain }!
     private(set) var heights = Array(repeating: 0.0, count: 18)
 
+    /// Meter-1111 option 1 (the user 11-17): Listening and Speaking use the approved
+    /// dictation columns too, so dots move only with sound and go dark in silence.
+    static func drives(_ state: ArchieVoiceState) -> Bool {
+        ArchiePolish.isOn && [.listening, .speaking, .dictating].contains(state)
+    }
+
     /// Optional protocol field; unknown, nonfinite or out-of-range values use neutral pitch.
     static func tone(from info: [AnyHashable: Any]) -> Double {
         guard let tone = info["tone"] as? Double, tone.isFinite, (0...1).contains(tone) else { return 0.5 }

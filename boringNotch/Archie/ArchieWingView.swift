@@ -143,7 +143,7 @@ struct ArchieWingView: View {
         let amplitude = speaking ? max(0.12, level * band[col] * (0.80 + 0.20 * jitter) * 1.22)
                                  : max(0.135, level * band[col] * jitter * 1.30)
         let lit: Double
-        if ArchiePolish.isOn && state == .dictating {
+        if ArchieColumnMeter.drives(state) {
             let height = columnHeights.count == 18 ? columnHeights[col]
                 : ArchieColumnMeter.height(col: col, level: level, tone: tone)
             lit = min(1, max(0, ArchieColumnMeter.limited(height, col: col, level: level) - Double(2 - row)))
