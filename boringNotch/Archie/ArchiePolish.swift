@@ -54,8 +54,9 @@ struct ArchieColumnMeter {
         for col in heights.indices {
             let target = Self.height(col: col, level: level, tone: tone)
             let curve = Self.curves[col]
-            let attack = 0.018 + 0.065 * (curve.shape - 0.7) / 0.7
-            let decay = 0.075 + 0.170 * (curve.gain - 0.65) / 0.70
+            // 62.8.2: 0.3x / 0.2x the 11-06 envelopes, so each syllable rises and falls on its own at 40 Hz.
+            let attack = 0.3 * (0.018 + 0.065 * (curve.shape - 0.7) / 0.7)
+            let decay = 0.2 * (0.075 + 0.170 * (curve.gain - 0.65) / 0.70)
             let tau = target > heights[col] ? attack : decay
             heights[col] = Self.limited(target + (heights[col] - target) * exp(-max(0, dt) / tau),
                                        col: col, level: level)

@@ -80,8 +80,10 @@ final class ArchieVoiceFeed: ObservableObject {
               info["seq"] is Int, let timestamp = info["ts"] as? Double, timestamp.isFinite,
               abs(Date().timeIntervalSince1970 - timestamp) < 2 else { return }
         received += 1
-        lastMessage = Date()
-        level = Self.nextLevel(current: level, incoming: incoming, dt: 1.0 / 30)
+        // 62.8.2: smoothing runs on the real time since the last message (posts are 40 Hz).
+        let now = Date(), elapsed = lastMessage.map { now.timeIntervalSince($0) } ?? 1.0 / 40
+        lastMessage = now
+        level = Self.nextLevel(current: level, incoming: incoming, dt: min(elapsed, 0.25))
         // Meter-1111 option 2: the posted tone is ignored, so the tall columns stay centred (0.5).
         if ArchiePolish.isOn {
             if ArchieColumnMeter.drives(next) {
