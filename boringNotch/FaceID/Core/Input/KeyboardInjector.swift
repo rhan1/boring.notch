@@ -25,6 +25,11 @@ public final class KeyboardInjector {
         return AXIsProcessTrustedWithOptions(options)
     }
 
+    /// Every synthetic key carries explicit, empty modifier flags. A key made
+    /// from the HID event source otherwise inherits whatever modifier that
+    /// source last saw, and a posted key whose key-up still carries Command
+    /// leaves Command latched there: the password then arrives as Command
+    /// shortcuts (one of them starts the lock screen's screenshot tool).
     public func type(_ text: String, interval: TimeInterval = 0) throws {
         guard Self.isAccessibilityTrusted else {
             throw InjectError.accessibilityNotTrusted
@@ -41,6 +46,8 @@ public final class KeyboardInjector {
             }
             keyDown.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
             keyUp.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
+            keyDown.flags = []
+            keyUp.flags = []
             keyDown.post(tap: .cghidEventTap)
             keyUp.post(tap: .cghidEventTap)
             if interval > 0 { usleep(useconds_t(interval * 1_000_000)) }
@@ -48,6 +55,8 @@ public final class KeyboardInjector {
     }
 
     /// Select-all + delete, so typed text replaces anything already there.
+    /// Only the key-down carries Command; the key-up is sent without it so
+    /// nothing stays latched for the keys that follow.
     public func clearFocusedField() throws {
         guard Self.isAccessibilityTrusted else {
             throw InjectError.accessibilityNotTrusted
@@ -56,7 +65,7 @@ public final class KeyboardInjector {
         let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_A), keyDown: true)
         let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_A), keyDown: false)
         down?.flags = .maskCommand
-        up?.flags = .maskCommand
+        up?.flags = []
         down?.post(tap: .cghidEventTap)
         up?.post(tap: .cghidEventTap)
         try press(virtualKey: CGKeyCode(kVK_Delete))
@@ -66,14 +75,34 @@ public final class KeyboardInjector {
         try press(virtualKey: CGKeyCode(kVK_Return))
     }
 
+    /// Presses a plain (non-modifier) key with no modifiers.
     public func press(virtualKey: CGKeyCode) throws {
         guard Self.isAccessibilityTrusted else {
             throw InjectError.accessibilityNotTrusted
         }
         let source = CGEventSource(stateID: .hidSystemState)
-        CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true)?
-            .post(tap: .cghidEventTap)
-        CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: false)?
-            .post(tap: .cghidEventTap)
+        let down = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: false)
+        down?.flags = []
+        up?.flags = []
+        down?.post(tap: .cghidEventTap)
+        up?.post(tap: .cghidEventTap)
+    }
+
+    /// True while the HID event source reports Command as held.
+    public static var isCommandLatched: Bool {
+        CGEventSource.flagsState(.hidSystemState).contains(.maskCommand)
+    }
+
+    /// Safety net after typing: if Command is still reported as held, send its
+    /// key-up. Returns whether a release was needed.
+    @discardableResult
+    public func releaseCommandIfLatched() -> Bool {
+        guard Self.isCommandLatched else { return false }
+        let source = CGEventSource(stateID: .hidSystemState)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Command), keyDown: false)
+        up?.flags = []
+        up?.post(tap: .cghidEventTap)
+        return true
     }
 }

@@ -436,26 +436,32 @@ public final class UnlockCoordinator {
     ///
     /// The lock screen hides its password field until a key arrives, and keys
     /// that land while it is still hidden are dropped (loginwindow logs "View is
-    /// hidden password field length = 0"). So: tap Shift to reveal the field,
-    /// give it a moment, clear it, type at a steady pace, press Return — then
-    /// look again and retry if the session is still locked.
+    /// hidden password field length = 0"). So: press a harmless key to reveal
+    /// the field, wait until the field is really there, clear it, type at a
+    /// steady pace, press Return — then look again and retry if the session is
+    /// still locked.
     private func typePassword(_ password: String, attempt: Int) {
         guard LockWatcher.isScreenLocked else { return }
         do {
-            try injector.press(virtualKey: CGKeyCode(kVK_Shift))
+            // A real key-down: a bare modifier tap does not reach the lock
+            // screen's key handler. Left Arrow types nothing if the field is
+            // already showing.
+            try injector.press(virtualKey: CGKeyCode(kVK_LeftArrow))
         } catch {
             state = .failed(reason: String(format: L10n.t("failure.couldNotType"), "\(error)"))
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+        waitForPasswordField(startedAt: Date(), sawAnswer: false) { [weak self] how in
             guard let self, LockWatcher.isScreenLocked else { return }
             do {
                 // Touch-to-scan means a stray space may already be in the field.
                 try self.injector.clearFocusedField()
                 try self.injector.type(password, interval: 0.012)
                 try self.injector.pressReturn()
-                Log.app.info("typed password (attempt \(attempt, privacy: .public))")
+                let released = self.injector.releaseCommandIfLatched()
+                Log.app.info("typed password (attempt \(attempt, privacy: .public), field \(how, privacy: .public), command released=\(released, privacy: .public))")
             } catch {
+                self.injector.releaseCommandIfLatched()
                 self.state = .failed(reason: String(format: L10n.t("failure.couldNotType"), "\(error)"))
                 return
             }
@@ -469,6 +475,39 @@ public final class UnlockCoordinator {
                     self.state = .failed(reason: String(format: L10n.t("failure.giveUp"), attempt))
                 }
             }
+        }
+    }
+
+    /// Calls `then` once the lock screen's password field is focused. If
+    /// Accessibility never answers for the lock screen, falls back to a fixed
+    /// wait; if it answers but the field never shows, types anyway after the
+    /// limit and lets the retry handle a miss.
+    private func waitForPasswordField(startedAt: Date, sawAnswer: Bool, then: @escaping (String) -> Void) {
+        let minimumWait = 0.25, blindWait = 0.8, limit = 1.6
+        let waited = Date().timeIntervalSince(startedAt)
+        var sawAnswer = sawAnswer
+        if waited >= minimumWait {
+            switch LockScreenField.probe() {
+            case .ready:
+                then("ready after \(Int(waited * 1000)) ms")
+                return
+            case .notYet:
+                sawAnswer = true
+            case .unknown:
+                break
+            }
+            if !sawAnswer, waited >= blindWait {
+                then("unconfirmed, fixed wait \(Int(waited * 1000)) ms")
+                return
+            }
+            if waited >= limit {
+                then("not shown after \(Int(waited * 1000)) ms")
+                return
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard let self, LockWatcher.isScreenLocked else { return }
+            self.waitForPasswordField(startedAt: startedAt, sawAnswer: sawAnswer, then: then)
         }
     }
 }
