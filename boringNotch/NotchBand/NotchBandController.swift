@@ -334,7 +334,9 @@ final class NotchBandController {
     /// click-through. Visible only with the band, a "needs you", and the menu bar not revealed.
     func updateGlows(_ eligible: [(String, NSScreen)]? = nil) {
         let screens = eligible ?? eligibleScreens()
-        let want = store.visible && !store.menuBarRevealed && store.projects.contains { $0.state == .needsYou }
+        // the user 12-03, after seeing it live: "Remove the notch glow - I dont like it". Kept off; the code stays so it can
+        // come back as a setting if he ever asks.
+        let want = false && store.visible && !store.menuBarRevealed && store.projects.contains { $0.state == .needsYou }
         let keep = want ? Set(screens.map(\.0)) : []
         for (uuid, g) in glows where !keep.contains(uuid) { g.view.paused = true; g.panel.orderOut(nil); g.panel.close(); glows.removeValue(forKey: uuid) }
         guard want else { return }
