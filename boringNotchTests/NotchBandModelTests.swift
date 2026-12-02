@@ -237,4 +237,44 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertEqual(a.first?.kind, .stalled)
     }
 
+
+    // MARK: next-call countdown + recent sessions (12-03 ideas page item 3; live round 4)
+
+    func testCallCountdownWindowAndVideoLinks() {
+        let c = NotchBandCall(title: "Weekly sync", start: now.addingTimeInterval(8 * 60))
+        XCTAssertEqual(c.label(now: now), "Call in 8 min")
+        XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now))   // too early
+        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(-60)).label(now: now), "Call now")
+        XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(-11 * 60)).label(now: now))  // long started
+        XCTAssertTrue(NotchBandCall.hasVideoLink(url: nil, location: "https://us02web.zoom.us/j/123", notes: nil))
+        XCTAssertTrue(NotchBandCall.hasVideoLink(url: URL(string: "https://meet.google.com/abc"), location: nil, notes: nil))
+        XCTAssertFalse(NotchBandCall.hasVideoLink(url: nil, location: "Office 4B", notes: "bring slides"))
+    }
+
+    func testRecentSessionsStayOnTheBandEvenWhenTheSnapshotOmitsThem() throws {
+        let d = try tempClaudeDir(); defer { try? FileManager.default.removeItem(at: d) }
+        // sess-B (env-settings, not on the snapshot) was prompted 5 s ago; sess-A (archie) 60 s ago, so archie is NOT the
+        // focus — but now make archie the LAST prompt and check env-settings still stays on the band.
+        let ms = Int(now.timeIntervalSince1970 * 1000)
+        let history = "{\"sessionId\":\"sess-B\",\"timestamp\":\(ms - 60_000)}\n{\"sessionId\":\"sess-A\",\"timestamp\":\(ms - 5_000)}\n"
+        try history.write(to: d.appendingPathComponent("history.jsonl"), atomically: true, encoding: .utf8)
+        let snap = NotchBandSnapshot(generatedAt: nil, agents: [NotchBandAgent(name: "sess-A", project: "archie", status: "working", role: "conversation")])
+        let archie = NotchBandProject(slug: "archie", name: "Archie", state: .working, task: nil, done: nil, total: nil, lastActive: now, sessions: ["sess-A"])
+        let r = NotchBandPromptFocus.supplement(snapshot: snap, projects: [archie], claudeDir: d, now: now, transcriptDate: { _ in nil })
+        XCTAssertEqual(r.focus, "archie")
+        XCTAssertEqual(r.extras.map(\.slug), ["env-settings"])     // RED before round 4: [] (the session vanished)
+    }
+
+    func testAnOpenUnansweredReviewPageMakesItsProjectNeedYou() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-pages-\(UUID().uuidString)")
+        let open = d.appendingPathComponent("cherryroad-review-1203"), answered = d.appendingPathComponent("antenna-guide-1202")
+        for x in [open, answered] { try FileManager.default.createDirectory(at: x, withIntermediateDirectories: true) }
+        defer { try? FileManager.default.removeItem(at: d) }
+        try "{\"done\":true,\"batch\":true}\n".write(to: answered.appendingPathComponent("comments.jsonl"), atomically: true, encoding: .utf8)
+        let stack = d.appendingPathComponent("stack")
+        try "-\t-\t-\thttps://x\n101\tu\t\(open.path)\thttp://l/1\n102\tu\t\(answered.path)\thttp://l/2\n103\tu\t\(d.appendingPathComponent("usaid-next").path)\thttp://l/3\n"
+            .write(to: stack, atomically: true, encoding: .utf8)
+        let w = NotchBandOpenPages.waitingSlugs(stackURL: stack, slugs: ["cherryroad", "antenna", "usaid"], isAlive: { $0 != 103 })
+        XCTAssertEqual(w, ["cherryroad"])        // antenna answered; usaid's window is gone
+    }
 }

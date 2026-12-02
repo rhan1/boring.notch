@@ -3,6 +3,7 @@
 // notch, never key, never main. Data: the Archie snapshot every 2 s and IndicesManager's quotes, only while visible.
 import AppKit
 import Combine
+import EventKit
 import Defaults
 import SwiftUI
 
@@ -15,6 +16,11 @@ final class NotchBandStore: ObservableObject {
     /// Archie is not writing its snapshot (missing, unreadable or older than 2 min): no project data at all.
     @Published var archieOff = false
     @Published var alerts: [NotchBandAlert] = []
+    /// Bumped once per NEWLY finished job: the panels run one green sweep across the bar (ideas page, item 2).
+    @Published var sweepToken = 0
+    @Published var call: NotchBandCall?
+    private var seenDone: Set<String>?
+    private static let events = EKEventStore()
     /// Animations run only while true.
     @Published var visible = false
     /// Hidden while the pointer is in the top band (the full-screen menu bar slides down there).
@@ -37,6 +43,11 @@ final class NotchBandStore: ObservableObject {
         let fm = FileManager.default
         let newAlerts = NotchBandAlerts.load(chainsDir: claudeDir.appendingPathComponent("chains"), now: now)
         if newAlerts != alerts { alerts = newAlerts }
+        let doneNames = Set(newAlerts.filter { $0.kind == .done }.map(\.name))
+        if let seen = seenDone, !doneNames.subtracting(seen).isEmpty { sweepToken += 1 }   // never on the first read
+        seenDone = (seenDone ?? []).union(doneNames)
+        let nextCall = Self.nextCall(now: now)
+        if nextCall != call { call = nextCall }
         guard let data = fm.contents(atPath: snapshotURL.path),
               let snapshot = try? JSONDecoder().decode(NotchBandSnapshot.self, from: data) else {
             if !projects.isEmpty { projects = [] }
@@ -50,10 +61,17 @@ final class NotchBandStore: ObservableObject {
         var result = NotchBandMapping.projects(from: snapshot, fileDate: mtime, now: now)
         // Focus = the project of the session that got the last prompt; the older inference is only the fallback.
         var focus: String?
-        if !result.projects.isEmpty || fm.fileExists(atPath: snapshotURL.path),
-           let pf = NotchBandPromptFocus.resolve(snapshot: snapshot, projects: result.projects, claudeDir: claudeDir, now: now, transcriptDate: transcriptDate) {
-            focus = pf.slug
-            if let extra = pf.extra { result.projects.append(extra) }
+        let sup = NotchBandPromptFocus.supplement(snapshot: snapshot, projects: result.projects, claudeDir: claudeDir, now: now,
+                                                  transcriptDate: transcriptDate)
+        result.projects.append(contentsOf: sup.extras)
+        let pages = NotchBandOpenPages.waitingSlugs(
+            stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: result.projects.map(\.slug),
+            isAlive: { kill($0, 0) == 0 || errno == EPERM })
+        for i in result.projects.indices where pages.contains(result.projects[i].slug) && result.projects[i].state != .needsYou {
+            result.projects[i].state = .needsYou
+        }
+        if let f = sup.focus {
+            focus = f
         } else {
             focus = tracker.focus(snapshot: snapshot, projects: result.projects, now: now)
         }
@@ -63,6 +81,21 @@ final class NotchBandStore: ObservableObject {
         }
         if result.projects != projects { projects = result.projects }
         if focus != focusSlug { focusSlug = focus }
+    }
+}
+
+extension NotchBandStore {
+    /// The soonest event with a video link inside the countdown window. Uses the calendar access Boring Notch already
+    /// has for its own calendar view; never asks for it (no prompt from the band).
+    static func nextCall(now: Date) -> NotchBandCall? {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        guard status == .fullAccess || status == .authorized else { return nil }
+        let pred = events.predicateForEvents(withStart: now.addingTimeInterval(-NotchBandCall.tail),
+                                             end: now.addingTimeInterval(NotchBandCall.leadTime), calendars: nil)
+        return events.events(matching: pred)
+            .filter { !$0.isAllDay && NotchBandCall.hasVideoLink(url: $0.url, location: $0.location, notes: $0.notes) }
+            .sorted { $0.startDate < $1.startDate }
+            .first.map { NotchBandCall(title: $0.title ?? "Call", start: $0.startDate) }
     }
 }
 
@@ -95,11 +128,16 @@ struct NotchBandPanelView: View {
     var side: NotchBandStrip.Side
     var width: CGFloat
     var leftWidth: CGFloat
+    var notchWidth: CGFloat = 220
     var height: CGFloat
 
     var body: some View {
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth)
-        NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff, alerts: store.alerts)
+        ZStack {
+            NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff,
+                           alerts: store.alerts, call: store.call)
+            NotchBandSweepOverlay(token: store.sweepToken, panelX: side == .left ? 0 : leftWidth + notchWidth, width: width, height: height)
+        }
             .frame(width: width, height: height)
             .environment(\.notchBandPaused, !store.visible || store.menuBarRevealed)
         .opacity(store.menuBarRevealed ? 0 : 1)
@@ -117,6 +155,8 @@ final class NotchBandController {
     private var cancellables: Set<AnyCancellable> = []
     private var snapshotTimer: Timer?
     private var pointerTimer: Timer?
+    /// Pink notch glow windows (one per band display), shown only while something needs you.
+    private var glows: [String: (panel: NotchBandPanel, view: NotchBandGlowView)] = [:]
     private var layoutTimer: Timer?
     private var started = false
 
@@ -217,6 +257,7 @@ final class NotchBandController {
         }
         for (uuid, screen) in eligible { show(on: screen, uuid: uuid) }
         setActive(!panels.isEmpty)
+        updateGlows(eligible)
         // While any notched screen is full screen, re-check every 0.5 s (a title bar that slides into the strip must clear the band at once) (a window can grow into the strip without an
         // app switch). Stops when no screen is full screen.
         let anyFull = !FullscreenMediaDetector.shared.fullscreenScreens.isEmpty && Defaults[.notchBandEnabled]
@@ -260,7 +301,7 @@ final class NotchBandController {
             store.reload()
             IndicesManager.shared.acquire("band")
             snapshotTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.store.reload() }
+                Task { @MainActor in self?.store.reload(); self?.updateGlows() }
             }
             pointerTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.checkPointer() }
@@ -280,6 +321,31 @@ final class NotchBandController {
             let f = entry.frame
             return p.x >= f.minX && p.x <= f.maxX && p.y >= f.maxY - 40 && p.y <= f.maxY + 1
         }
-        if revealed != store.menuBarRevealed { store.menuBarRevealed = revealed }
+        if revealed != store.menuBarRevealed { store.menuBarRevealed = revealed; updateGlows() }
+    }
+
+    /// The glow window sits over the notch and 32 pt below it, under Boring Notch's own window (statusBar < its level),
+    /// click-through. Visible only with the band, a "needs you", and the menu bar not revealed.
+    func updateGlows(_ eligible: [(String, NSScreen)]? = nil) {
+        let screens = eligible ?? eligibleScreens()
+        let want = store.visible && !store.menuBarRevealed && store.projects.contains { $0.state == .needsYou }
+        let keep = want ? Set(screens.map(\.0)) : []
+        for (uuid, g) in glows where !keep.contains(uuid) { g.view.paused = true; g.panel.orderOut(nil); g.panel.close(); glows.removeValue(forKey: uuid) }
+        guard want else { return }
+        for (uuid, screen) in screens where glows[uuid] == nil {
+            guard let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea else { continue }
+            let f = screen.frame, h = screen.safeAreaInsets.top
+            let notchMinX = f.minX + l.width, notchMaxX = f.maxX - r.width
+            let margin: CGFloat = 40, below: CGFloat = 32
+            let frame = CGRect(x: notchMinX - margin, y: f.maxY - h - below, width: notchMaxX - notchMinX + 2 * margin, height: h + below)
+            let panel = NotchBandPanel(frame: frame)
+            let view = NotchBandGlowView(frame: CGRect(origin: .zero, size: frame.size),
+                                         notch: CGRect(x: margin, y: 0, width: notchMaxX - notchMinX, height: h))
+            panel.contentView = view
+            panel.setFrame(frame, display: false)
+            panel.orderFrontRegardless()
+            view.paused = false
+            glows[uuid] = (panel, view)
+        }
     }
 }

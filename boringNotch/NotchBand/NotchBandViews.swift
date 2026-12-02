@@ -16,6 +16,8 @@ enum NotchBandTokens {
     static let done = hex(0x2bff88)
     /// Archie's blocked/error red (DesignTokens.blockedError) for stalled / failed run alerts.
     static let alertRed = hex(0xff1f4b)
+    /// Archie's queued blue (DesignTokens.queued) for the next-call countdown.
+    static let callBlue = hex(0x2b6bff)
     // Peek text colours (PeekTokens).
     static let header = hex(0xf2edff)
     static let muted = hex(0x8f86c9)
@@ -334,13 +336,38 @@ struct NotchBandFocused: View {
 
 /// RIGHT strip: markets at the far right (the user 12-03 live: the current project moved to the left).
 struct NotchBandRight: View {
-    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var alerts: [NotchBandAlert] = []
+    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil
     var body: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 10)
+            if let call { NotchBandCallPill(call: call) }
             ForEach(alerts) { NotchBandAlertPill(alert: $0) }
             if !alerts.isEmpty { Spacer().frame(width: 8) }
             NotchBandMarkets(markets: markets).padding(.trailing, K.rightEdgeClearance)
+        }
+    }
+}
+
+/// Next-call countdown (ideas page, item 3): Archie blue; the dot pulses once the call has started.
+struct NotchBandCallPill: View {
+    @Environment(\.notchBandRenderFilter) private var filter
+    @Environment(\.notchBandPaused) private var paused
+    var call: NotchBandCall
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 20)) { ctx in          // the minute count only; 3 redraws a minute
+            let label = call.label(now: ctx.date) ?? "Call now"
+            let started = label == "Call now"
+            HStack(spacing: 6) {
+                Group {
+                    if started { NotchBandLivePulse(paused: paused, color: K.callBlue) } else { Circle().fill(K.callBlue) }
+                }.frame(width: 6, height: 6).bandShape(filter)
+                BandText(label).font(K.nameFont).foregroundStyle(K.callBlue).fixedSize()
+                BandText(call.title).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: 160, alignment: .leading).fixedSize()
+            }
+            .padding(.horizontal, 8).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 6).fill(K.callBlue.opacity(started ? 0.18 : 0.10)).bandShape(filter))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(K.callBlue.opacity(0.5), lineWidth: 1).bandShape(filter))
         }
     }
 }
@@ -394,12 +421,12 @@ struct NotchBandSwarm: View {
 struct NotchBandStrip: View {
     enum Side { case left, right }
     var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
-    var archieOff = false; var alerts: [NotchBandAlert] = []
+    var archieOff = false; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil
     var body: some View {
         Group {
             switch side {
             case .left: NotchBandLeft(layout: layout, archieOff: archieOff)
-            case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts)
+            case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call)
             }
         }
         .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: .leading)

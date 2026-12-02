@@ -229,6 +229,57 @@ enum NotchBandPromptFocus {
     /// A prompt older than this no longer says where the user is.
     static let maxAge: TimeInterval = 6 * 3600
 
+    /// Sessions that received a prompt since `since`, newest first (one entry per session, its latest prompt).
+    static func recentPrompts(historyURL: URL, since: Date) -> [(session: String, at: Date)] {
+        guard let h = try? FileHandle(forReadingFrom: historyURL) else { return [] }
+        defer { try? h.close() }
+        let end = (try? h.seekToEnd()) ?? 0
+        let start = end > 262_144 ? end - 262_144 : 0
+        try? h.seek(toOffset: start)
+        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return [] }
+        var seen = Set<String>(); var out: [(String, Date)] = []
+        for line in text.split(separator: "\n").reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let session = obj["sessionId"] as? String, !session.isEmpty else { continue }
+            let at = Date(timeIntervalSince1970: ((obj["timestamp"] as? Double) ?? 0) / 1000)
+            if at < since { break }
+            if seen.insert(session).inserted { out.append((session, at)) }
+        }
+        return out
+    }
+
+    /// Live round 4 (the user 12-03: "this session disappeared from the band"): Archie's snapshot does not list every
+    /// session (this env-settings session was missing), so every session the user prompted in the last `recentWindow`
+    /// becomes a project row when its project is not on the snapshot. Returns the focus (last prompt's project) and the
+    /// extra rows.
+    static let recentWindow: TimeInterval = 30 * 60
+    static func supplement(snapshot: NotchBandSnapshot, projects: [NotchBandProject], claudeDir: URL, now: Date,
+                           transcriptDate: (String) -> Date?) -> (focus: String?, extras: [NotchBandProject]) {
+        let history = claudeDir.appendingPathComponent("history.jsonl")
+        let recent = recentPrompts(historyURL: history, since: now.addingTimeInterval(-max(recentWindow, 0)))
+        var shown = Set(projects.map(\.slug)); var extras: [NotchBandProject] = []
+        var focus: String?
+        for (i, r) in recent.enumerated() {
+            guard let slug = snapshot.agents.first(where: { $0.name == r.session })?.project
+                    ?? declaredProject(session: r.session, claudeDir: claudeDir), !slug.isEmpty else { continue }
+            if i == 0 || focus == nil { focus = focus ?? slug }
+            guard !shown.contains(slug) else { continue }
+            shown.insert(slug)
+            let tasks = taskList(session: r.session, claudeDir: claudeDir)
+            let busy = (transcriptDate(r.session).map { now.timeIntervalSince($0) < 90 } ?? false) || now.timeIntervalSince(r.at) < 90
+            extras.append(NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: busy ? .working : .quiet,
+                                           task: tasks?.current ?? tasks?.lastDone, done: tasks?.done, total: tasks?.total,
+                                           lastActive: r.at, sessions: [r.session],
+                                           taskIsDone: tasks?.current == nil && tasks?.lastDone != nil))
+        }
+        // A last prompt older than the window still sets the focus (as before), without adding a row for it.
+        if focus == nil, let r = resolve(snapshot: snapshot, projects: projects + extras, claudeDir: claudeDir, now: now, transcriptDate: transcriptDate) {
+            focus = r.slug
+            if let e = r.extra { extras.append(e) }
+        }
+        return (focus, extras)
+    }
+
     static func lastPrompt(historyURL: URL) -> (session: String, at: Date)? {
         guard let h = try? FileHandle(forReadingFrom: historyURL) else { return nil }
         defer { try? h.close() }
@@ -343,6 +394,57 @@ enum NotchBandAlerts {
             if lp != rp { return lp }
             return l.at > r.at
         }.prefix(maxShown).map { $0 }
+    }
+}
+
+// MARK: - Open review pages (the user 12-03: "cherryroad should not have cleared, I haven't responded to the review page")
+
+/// Archie counts a page as "needs you" only while the docking session's record file exists; that record can be spent
+/// while the page is still open and unanswered (seen 12-03). The band also asks the review pane directly: a page in
+/// `~/.claude/.review-pane-stack` whose window process is alive and whose `comments.jsonl` has no Send (`done`) yet
+/// makes the project it belongs to "needs you". Page → project: the page folder's name starts with the project slug
+/// (letters and digits only, e.g. `cherryroad-review-1203` → `cherryroad`).
+enum NotchBandOpenPages {
+    static func waitingSlugs(stackURL: URL, slugs: [String], isAlive: (Int32) -> Bool) -> Set<String> {
+        guard let text = try? String(contentsOf: stackURL, encoding: .utf8) else { return [] }
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        var out = Set<String>()
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard f.count >= 3, let pid = Int32(f[0]), isAlive(pid), f[2] != "-" else { continue }
+            let dir = URL(fileURLWithPath: f[2])
+            let comments = (try? String(contentsOf: dir.appendingPathComponent("comments.jsonl"), encoding: .utf8)) ?? ""
+            if comments.contains("\"done\":true") { continue }                      // answered (Send pressed)
+            let base = norm(dir.lastPathComponent)
+            if let slug = slugs.filter({ !norm($0).isEmpty && base.hasPrefix(norm($0)) }).max(by: { norm($0).count < norm($1).count }) {
+                out.insert(slug)
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Next-call countdown (the user 12-03 ideas page, item 3)
+
+/// A calendar event with a video link: shown from `leadTime` before it starts until `tail` after.
+struct NotchBandCall: Equatable, Sendable {
+    var title: String; var start: Date
+    static let leadTime: TimeInterval = 15 * 60
+    static let tail: TimeInterval = 10 * 60
+    static let linkHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com",
+                            "facetime.apple.com", "around.co", "gather.town", "slack.com/huddle", "chime.aws"]
+
+    /// True when any of the event's text carries a known video-meeting link.
+    static func hasVideoLink(url: URL?, location: String?, notes: String?) -> Bool {
+        let text = [url?.absoluteString, location, notes].compactMap { $0?.lowercased() }.joined(separator: " ")
+        return linkHosts.contains { text.contains($0) }
+    }
+    /// The pill's words: "Call in 8 min" before it starts, "Call now" from the start time on; nil outside the window.
+    func label(now: Date) -> String? {
+        let d = start.timeIntervalSince(now)
+        if d > Self.leadTime || d < -Self.tail { return nil }
+        if d > 0 { return "Call in \(max(1, Int((d / 60).rounded(.up)))) min" }
+        return "Call now"
     }
 }
 

@@ -232,6 +232,80 @@ final class NotchBandSwarmLayerView: NotchBandLeafView {
     }
 }
 
+/// One green light across the whole bar when a job finishes (ideas page, item 2). Core Animation runs it by itself
+/// (no clock); each panel offsets its part by where it sits on the bar, so the light crosses the notch gap smoothly.
+final class NotchBandSweepView: NSView {
+    private let light = CAGradientLayer()
+    var panelX: CGFloat = 0
+    static let lightWidth: CGFloat = 360, barWidth: CGFloat = 1800, duration: CFTimeInterval = 0.8
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true; layer?.masksToBounds = true
+        let g = NSColor(NotchBandTokens.done)
+        light.colors = [g.withAlphaComponent(0).cgColor, g.withAlphaComponent(0.32).cgColor, g.withAlphaComponent(0).cgColor]
+        light.startPoint = CGPoint(x: 0, y: 0.5); light.endPoint = CGPoint(x: 1, y: 0.5)
+        light.opacity = 0
+        layer?.addSublayer(light)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func run() {
+        let h = bounds.height, w = Self.lightWidth
+        light.frame = CGRect(x: -w, y: 0, width: w, height: h)
+        let travel = Self.barWidth + w
+        // Global x of the light's left edge goes −w → barWidth; this panel shows it shifted by its own x.
+        let a = CABasicAnimation(keyPath: "position.x")
+        a.fromValue = -w - panelX + w / 2
+        a.toValue = travel - w - panelX + w / 2
+        a.duration = Self.duration
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        let o = CAKeyframeAnimation(keyPath: "opacity")
+        o.values = [1, 1, 0]; o.keyTimes = [0, 0.9, 1]; o.duration = Self.duration
+        light.add(a, forKey: "sweep"); light.add(o, forKey: "fade")
+    }
+}
+
+struct NotchBandSweepOverlay: NSViewRepresentable {
+    var token: Int; var panelX: CGFloat; var width: CGFloat; var height: CGFloat
+    final class Coordinator { var last: Int? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NotchBandSweepView { let v = NotchBandSweepView(frame: CGRect(x: 0, y: 0, width: width, height: height)); v.panelX = panelX; return v }
+    func updateNSView(_ v: NotchBandSweepView, context: Context) {
+        v.panelX = panelX
+        if let last = context.coordinator.last, token != last { v.run() }
+        context.coordinator.last = token
+    }
+}
+
+/// Pink light along the notch's lower edge while something needs you (ideas page, item 1). Breathes on the shared clock.
+final class NotchBandGlowView: NotchBandLeafView {
+    private let glow = CAShapeLayer(), line = CAShapeLayer()
+    let notch: CGRect          // in this view's (flipped) coordinates
+    init(frame: NSRect, notch: CGRect) {
+        self.notch = notch
+        super.init(frame: frame)
+        let path = CGMutablePath()
+        let r: CGFloat = 10
+        path.move(to: CGPoint(x: notch.minX, y: notch.minY))
+        path.addLine(to: CGPoint(x: notch.minX, y: notch.maxY - r))
+        path.addQuadCurve(to: CGPoint(x: notch.minX + r, y: notch.maxY), control: CGPoint(x: notch.minX, y: notch.maxY))
+        path.addLine(to: CGPoint(x: notch.maxX - r, y: notch.maxY))
+        path.addQuadCurve(to: CGPoint(x: notch.maxX, y: notch.maxY - r), control: CGPoint(x: notch.maxX, y: notch.maxY))
+        path.addLine(to: CGPoint(x: notch.maxX, y: notch.minY))
+        let pink = NSColor(NotchBandTokens.needsYou).cgColor
+        for (l, w, blur, alpha) in [(glow, CGFloat(6), CGFloat(10), Float(0.9)), (line, CGFloat(2), CGFloat(2), Float(0.6))] {
+            l.path = path; l.fillColor = nil; l.strokeColor = pink; l.lineWidth = w
+            l.shadowColor = pink; l.shadowRadius = blur; l.shadowOpacity = alpha; l.shadowOffset = .zero
+            layer?.addSublayer(l)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func apply(_ t: Double) {
+        let b = Float(0.55 + 0.45 * (0.5 + 0.5 * sin(t * 2 * .pi)))
+        glow.opacity = 0.9 * b; line.opacity = 0.6 * b
+    }
+}
+
 // MARK: SwiftUI wrappers (live path only)
 
 struct NotchBandLiveSquares: NSViewRepresentable {
