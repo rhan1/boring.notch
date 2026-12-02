@@ -21,6 +21,11 @@ enum NotchBandTokens {
     static let track = Color.white.opacity(0.12)
     /// Quiet squares never use the three state colours: Archie's yellow, blue, violet swarm slots + listen-teal,
     /// speak-violet, think-cyan.
+    /// Archie's full idle palette (DesignTokens.swarmPalette), used only by the idle colour strip.
+    static let swarmPalette: [Color] = [hex(0xff2d95), hex(0xff7a18), hex(0x2bff88), hex(0xffd12e), hex(0x2b6bff), hex(0x3b2fb8)]
+    /// Idle colour strip: 3 rows of 9 pt squares (fills the 38 pt bar like the Archie bar), 3 pt gap.
+    static let swarmRows = 3, swarmCols = 30
+    static let swarmSquare: CGFloat = 9, swarmGap: CGFloat = 3
     static let quietPalette: [Color] = [hex(0xffd12e), hex(0x2b6bff), hex(0x14ffd6), hex(0x6b5bff), hex(0x12d7ff), hex(0x3b2fb8)]
     // Markets (IndicesCardsView).
     static let marketUp = hex(0x30d158)
@@ -198,13 +203,7 @@ struct NotchBandChip: View {
         HStack(spacing: 6) {
             NotchBandSquares(project: project)
             BandText(project.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
-            if let task = project.task {
-                BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: K.chipTaskMax, alignment: .leading).fixedSize()
-            }
-            if let done = project.done, let total = project.total {
-                BandText("\(done)/\(total)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
-            }
+            // the user 12-03 live: no task text in the chip — "just name the project and then needs you".
             HStack(spacing: 4) {
                 Group {
                     if let fixed { Circle().fill(K.needsYou).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused) }
@@ -218,9 +217,7 @@ struct NotchBandChip: View {
     }
 
     static func width(_ p: NotchBandProject) -> CGFloat {
-        var w: CGFloat = 14 + 33 + 6 + K.width(p.name, K.nameNS)
-        if let task = p.task { w += 6 + min(K.width(task, K.labelNS), K.chipTaskMax) }
-        if let d = p.done, let n = p.total { w += 6 + K.width("\(d)/\(n)", K.smallNS) }
+        let w: CGFloat = 14 + 33 + 6 + K.width(p.name, K.nameNS)
         return w + 6 + 10 + K.width("needs you", K.nameNS)
     }
 }
@@ -256,19 +253,31 @@ struct NotchBandMarkets: View {
     }
 }
 
-/// LEFT strip (right-aligned toward the notch): "+N" · other projects (farthest first) · the needs-you chip.
+/// LEFT strip, from the far-left edge (the user 12-03 live: "all the way to the left"): the needs-you chip, then the other
+/// projects most urgent first, then "+N". When nothing is working or waiting on the user: the Archie colour strip.
 struct NotchBandLeft: View {
+    @Environment(\.notchBandFixedTime) private var fixed
+    @Environment(\.notchBandPaused) private var paused
     var layout: NotchBandLayout
     var body: some View {
-        HStack(spacing: 10) {
-            if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
-            ForEach(layout.left.reversed()) { p in
-                HStack(spacing: 5) {
-                    NotchBandSquares(project: p)
-                    BandText(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
-                }
+        if layout.idle {
+            Group {
+                if let fixed { NotchBandSwarm(t: fixed) }
+                else { NotchBandLiveSwarm(rows: K.swarmRows, cols: K.swarmCols, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
             }
-            if let chip = layout.chip { NotchBandChip(project: chip) }
+            .frame(width: CGFloat(K.swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap,
+                   height: CGFloat(K.swarmRows) * (K.swarmSquare + K.swarmGap) - K.swarmGap)
+        } else {
+            HStack(spacing: 10) {
+                if let chip = layout.chip { NotchBandChip(project: chip) }
+                ForEach(layout.left) { p in
+                    HStack(spacing: 5) {
+                        NotchBandSquares(project: p)
+                        BandText(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                    }
+                }
+                if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+            }
         }
     }
 
@@ -303,6 +312,24 @@ struct NotchBandRight: View {
     }
 }
 
+/// The colour strip drawn in SwiftUI at a pinned phase (renders only; the live band uses NotchBandSwarmLayerView).
+struct NotchBandSwarm: View {
+    var t: Double
+    var body: some View {
+        VStack(spacing: K.swarmGap) {
+            ForEach(0..<K.swarmRows, id: \.self) { r in
+                HStack(spacing: K.swarmGap) {
+                    ForEach(0..<K.swarmCols, id: \.self) { c in
+                        let (o, s) = NotchBandMotion.swarm(r, c, t)
+                        RoundedRectangle(cornerRadius: K.squareRadius).fill(K.swarmPalette[NotchBandMotion.swarmIndex(r, c)].opacity(o))
+                            .frame(width: K.swarmSquare, height: K.swarmSquare).scaleEffect(s)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// One side of the band, sized to its auxiliary top area.
 struct NotchBandStrip: View {
     enum Side { case left, right }
@@ -314,7 +341,7 @@ struct NotchBandStrip: View {
             case .right: NotchBandRight(layout: layout, markets: markets)
             }
         }
-        .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: side == .left ? .trailing : .leading)
+        .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: .leading)
         .padding(.horizontal, K.stripPadding)
         .frame(width: width, height: K.bandHeight)
         .clipped()

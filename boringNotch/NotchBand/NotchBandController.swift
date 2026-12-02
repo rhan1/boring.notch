@@ -20,10 +20,14 @@ final class NotchBandStore: ObservableObject {
 
     private let snapshotURL: URL
     private let tracker: NotchBandFocusTracker
+    private let claudeDir: URL
+    private let transcriptDate: (String) -> Date?
 
     init(snapshotURL: URL, transcriptRoot: URL) {
         self.snapshotURL = snapshotURL
-        tracker = NotchBandFocusTracker(transcriptDate: NotchBandFocusTracker.transcriptLookup(root: transcriptRoot))
+        claudeDir = transcriptRoot.deletingLastPathComponent()
+        transcriptDate = NotchBandFocusTracker.transcriptLookup(root: transcriptRoot)
+        tracker = NotchBandFocusTracker(transcriptDate: transcriptDate)
     }
 
     func reload(now: Date = Date()) {
@@ -34,8 +38,16 @@ final class NotchBandStore: ObservableObject {
             return
         }
         let mtime = (try? fm.attributesOfItem(atPath: snapshotURL.path))?[.modificationDate] as? Date
-        let result = NotchBandMapping.projects(from: snapshot, fileDate: mtime, now: now)
-        let focus = tracker.focus(snapshot: snapshot, projects: result.projects, now: now)
+        var result = NotchBandMapping.projects(from: snapshot, fileDate: mtime, now: now)
+        // Focus = the project of the session that got the last prompt; the older inference is only the fallback.
+        var focus: String?
+        if !result.projects.isEmpty || fm.fileExists(atPath: snapshotURL.path),
+           let pf = NotchBandPromptFocus.resolve(snapshot: snapshot, projects: result.projects, claudeDir: claudeDir, now: now, transcriptDate: transcriptDate) {
+            focus = pf.slug
+            if let extra = pf.extra { result.projects.append(extra) }
+        } else {
+            focus = tracker.focus(snapshot: snapshot, projects: result.projects, now: now)
+        }
         if result.unknownStatuses != unknownStatuses {
             unknownStatuses = result.unknownStatuses
             if !unknownStatuses.isEmpty { NSLog("NotchBand: unmapped Archie statuses shown as quiet: %@", unknownStatuses.joined(separator: ",")) }

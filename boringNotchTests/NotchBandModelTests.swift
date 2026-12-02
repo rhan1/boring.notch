@@ -175,4 +175,50 @@ final class NotchBandModelTests: XCTestCase {
         let p = [NotchBandProject(slug: "n", name: "N", state: .needsYou, lastActive: now, sessions: [])]
         XCTAssertEqual(tracker.focus(snapshot: NotchBandSnapshot(generatedAt: nil, agents: []), projects: p, now: now), "n")
     }
+
+    // MARK: prompt focus (12-03 live: the right side follows the session that got the last prompt)
+
+    private func tempClaudeDir() throws -> URL {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-\(UUID().uuidString)")
+        for sub in ["sessions", "run-status/tabs", "tasks/sess-B"] {
+            try FileManager.default.createDirectory(at: d.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        let ms = Int(now.timeIntervalSince1970 * 1000)
+        let history = "{\"display\":\"x\",\"sessionId\":\"sess-A\",\"timestamp\":\(ms - 60_000)}\n{\"display\":\"y\",\"sessionId\":\"sess-B\",\"timestamp\":\(ms - 5_000)}\n"
+        try history.write(to: d.appendingPathComponent("history.jsonl"), atomically: true, encoding: .utf8)
+        try "{\"pid\":4242,\"sessionId\":\"sess-B\"}".write(to: d.appendingPathComponent("sessions/4242.json"), atomically: true, encoding: .utf8)
+        try "4242".write(to: d.appendingPathComponent("run-status/tabs/env-x.pid"), atomically: true, encoding: .utf8)
+        try "4242 Mon\ntty\nenv-settings\n".write(to: d.appendingPathComponent("run-status/tabs/env-x.identity"), atomically: true, encoding: .utf8)
+        try "{\"subject\":\"a\",\"status\":\"completed\"}".write(to: d.appendingPathComponent("tasks/sess-B/1.json"), atomically: true, encoding: .utf8)
+        try "{\"subject\":\"b\",\"activeForm\":\"Building the band\",\"status\":\"in_progress\"}".write(to: d.appendingPathComponent("tasks/sess-B/2.json"), atomically: true, encoding: .utf8)
+        return d
+    }
+
+    func testPromptFocusFollowsTheLastPromptsDeclaredProject() throws {
+        let d = try tempClaudeDir(); defer { try? FileManager.default.removeItem(at: d) }
+        let snap = NotchBandSnapshot(generatedAt: nil, agents: [NotchBandAgent(name: "sess-A", project: "archie", status: "working", role: "conversation")])
+        let archie = NotchBandProject(slug: "archie", name: "Archie", state: .working, task: nil, done: nil, total: nil, lastActive: now, sessions: ["sess-A"])
+        let r = try XCTUnwrap(NotchBandPromptFocus.resolve(snapshot: snap, projects: [archie], claudeDir: d, now: now, transcriptDate: { _ in nil }))
+        XCTAssertEqual(r.slug, "env-settings")                       // RED: the old inference picks "archie"
+        XCTAssertEqual(r.extra?.name, "Env Settings")
+        XCTAssertEqual(r.extra?.done, 1); XCTAssertEqual(r.extra?.total, 2)
+        XCTAssertEqual(r.extra?.task, "Building the band")
+        XCTAssertEqual(r.extra?.state, .working)
+    }
+
+    func testPromptFocusUsesTheSnapshotRowWhenTheSessionIsListed() throws {
+        let d = try tempClaudeDir(); defer { try? FileManager.default.removeItem(at: d) }
+        let snap = NotchBandSnapshot(generatedAt: nil, agents: [NotchBandAgent(name: "sess-B", project: "antenna", status: "working", role: "conversation")])
+        let antenna = NotchBandProject(slug: "antenna", name: "Antenna", state: .working, task: nil, done: nil, total: nil, lastActive: now, sessions: ["sess-B"])
+        let r = try XCTUnwrap(NotchBandPromptFocus.resolve(snapshot: snap, projects: [antenna], claudeDir: d, now: now, transcriptDate: { _ in nil }))
+        XCTAssertEqual(r.slug, "antenna"); XCTAssertNil(r.extra)
+    }
+
+    func testIdleOnlyWhenNothingWorksOrWaits() {
+        func p(_ s: String, _ st: NotchBandState) -> NotchBandProject { NotchBandProject(slug: s, name: s, state: st, task: nil, done: nil, total: nil, lastActive: now, sessions: []) }
+        XCTAssertTrue(NotchBandLayout.make(projects: [p("a", .quiet), p("b", .done)], focusSlug: "a").idle)
+        XCTAssertFalse(NotchBandLayout.make(projects: [p("a", .quiet), p("b", .working)], focusSlug: "a").idle)
+        XCTAssertFalse(NotchBandLayout.make(projects: [p("a", .needsYou)], focusSlug: nil).idle)
+        XCTAssertTrue(NotchBandLayout.make(projects: [], focusSlug: nil).idle)
+    }
 }

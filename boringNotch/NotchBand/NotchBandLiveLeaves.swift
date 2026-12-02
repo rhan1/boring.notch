@@ -20,9 +20,19 @@ enum NotchBandMotion {
         case .quiet: let w = twinkle(p.name, i, t); return (w, 0.86 + 0.14 * w)
         case .needsYou: return (pulse(t), 1)
         case .done: return (0.7, 1)
-        case .working: return (1, 1)
+        // the user 12-03 live: "the antenna project doesn't really seem to be flashing" — working squares now shimmer:
+        // a brightness wave that runs left to right across the three (orange stays orange; only brightness moves).
+        case .working: return (0.55 + 0.45 * (0.5 + 0.5 * sin((t - Double(i) * 0.18) * 2 * .pi)), 1)
         }
     }
+    /// The Archie colour strip (idle): every square twinkles on its own phase (opacity 0.45–1, scale 0.8–1).
+    static func swarm(_ row: Int, _ col: Int, _ t: Double) -> (Double, Double) {
+        let phase = Double((row * 31 + col * 17) % 23) / 23.0
+        let w = 0.5 + 0.5 * sin((t + phase) * 2 * .pi)
+        return (0.45 + 0.55 * w, 0.8 + 0.2 * w)
+    }
+    /// Swarm colour of a square: Archie's full idle palette (DesignTokens.swarmPalette), picked by a stable hash.
+    static func swarmIndex(_ row: Int, _ col: Int) -> Int { (row * 7 + col * 13 + (row * col) % 5) % 6 }
     /// Sweep band width and x offset of the working line.
     static func sweep(width: CGFloat, _ t: Double) -> (band: CGFloat, x: CGFloat) {
         let band = max(8, width * 0.35)
@@ -176,6 +186,32 @@ final class NotchBandSweepLayerView: NotchBandLeafView {
     }
 }
 
+/// The Archie colour strip as layers: `rows` × `cols` squares, one clock.
+final class NotchBandSwarmLayerView: NotchBandLeafView {
+    let rows: Int, cols: Int, size: CGFloat, gap: CGFloat
+    private var cells: [(CALayer, Int, Int)] = []
+    init(rows: Int, cols: Int, size: CGFloat, gap: CGFloat) {
+        self.rows = rows; self.cols = cols; self.size = size; self.gap = gap
+        super.init(frame: .zero)
+        for r in 0..<rows { for c in 0..<cols {
+            let l = CALayer()
+            l.backgroundColor = NSColor(NotchBandTokens.swarmPalette[NotchBandMotion.swarmIndex(r, c)]).cgColor
+            l.cornerRadius = NotchBandTokens.squareRadius
+            l.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            l.position = CGPoint(x: CGFloat(c) * (size + gap) + size / 2, y: CGFloat(r) * (size + gap) + size / 2)
+            layer?.addSublayer(l); cells.append((l, r, c))
+        } }
+        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func apply(_ t: Double) {
+        for (l, r, c) in cells {
+            let (o, s) = NotchBandMotion.swarm(r, c, t)
+            l.opacity = Float(o); l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))
+        }
+    }
+}
+
 // MARK: SwiftUI wrappers (live path only)
 
 struct NotchBandLiveSquares: NSViewRepresentable {
@@ -183,10 +219,17 @@ struct NotchBandLiveSquares: NSViewRepresentable {
     func makeNSView(context: Context) -> NotchBandSquaresLayerView { NotchBandSquaresLayerView(project: project, size: size) }
     func updateNSView(_ v: NotchBandSquaresLayerView, context: Context) {
         v.project = project
-        // Working and done clusters are solid: they never join the clock.
-        v.paused = paused || !(project.state == .quiet || project.state == .needsYou)
+        // Done clusters are solid: they never join the clock.
+        v.paused = paused || project.state == .done
     }
     static func dismantleNSView(_ v: NotchBandSquaresLayerView, coordinator: ()) { v.paused = true }
+}
+
+struct NotchBandLiveSwarm: NSViewRepresentable {
+    var rows: Int; var cols: Int; var size: CGFloat; var gap: CGFloat; var paused: Bool
+    func makeNSView(context: Context) -> NotchBandSwarmLayerView { NotchBandSwarmLayerView(rows: rows, cols: cols, size: size, gap: gap) }
+    func updateNSView(_ v: NotchBandSwarmLayerView, context: Context) { v.paused = paused }
+    static func dismantleNSView(_ v: NotchBandSwarmLayerView, coordinator: ()) { v.paused = true }
 }
 
 struct NotchBandLivePulse: NSViewRepresentable {

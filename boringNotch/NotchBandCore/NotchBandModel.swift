@@ -217,13 +217,94 @@ final class NotchBandFocusTracker {
     }
 }
 
+// MARK: - Prompt focus (the user 12-03 live: "the project that I'm currently in")
+
+/// The project the user is in = the session that received his LAST prompt. Claude Code appends every prompt to
+/// `~/.claude/history.jsonl` with its `sessionId`; only the file's last line is read (the prompt text is never used).
+/// Session → project: the Archie snapshot row with that session name, else the session's own declaration
+/// (`sessions/<pid>.json` sessionId → pid → `run-status/tabs/<slug>.pid` → `<slug>.identity` line 3).
+enum NotchBandPromptFocus {
+    /// A prompt older than this no longer says where the user is.
+    static let maxAge: TimeInterval = 6 * 3600
+
+    static func lastPrompt(historyURL: URL) -> (session: String, at: Date)? {
+        guard let h = try? FileHandle(forReadingFrom: historyURL) else { return nil }
+        defer { try? h.close() }
+        let end = (try? h.seekToEnd()) ?? 0
+        let start = end > 65_536 ? end - 65_536 : 0
+        try? h.seek(toOffset: start)
+        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
+        for line in text.split(separator: "\n").reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let session = obj["sessionId"] as? String, !session.isEmpty else { continue }
+            let ms = (obj["timestamp"] as? Double) ?? 0
+            return (session, Date(timeIntervalSince1970: ms / 1000))
+        }
+        return nil
+    }
+
+    static func declaredProject(session: String, claudeDir: URL) -> String? {
+        let fm = FileManager.default
+        let sessions = claudeDir.appendingPathComponent("sessions")
+        var pid: String?
+        for f in (try? fm.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] where f.pathExtension == "json" {
+            guard let d = fm.contents(atPath: f.path), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  o["sessionId"] as? String == session else { continue }
+            pid = (o["pid"] as? Int).map(String.init) ?? f.deletingPathExtension().lastPathComponent
+            break
+        }
+        guard let pid else { return nil }
+        let tabs = claudeDir.appendingPathComponent("run-status/tabs")
+        for f in (try? fm.contentsOfDirectory(at: tabs, includingPropertiesForKeys: nil)) ?? [] where f.pathExtension == "pid" {
+            guard let p = try? String(contentsOf: f, encoding: .utf8), p.trimmingCharacters(in: .whitespacesAndNewlines) == pid else { continue }
+            let identity = f.deletingPathExtension().appendingPathExtension("identity")
+            let lines = ((try? String(contentsOf: identity, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: false)
+            if lines.count >= 3 {
+                let project = lines[2].trimmingCharacters(in: .whitespaces)
+                if !project.isEmpty, project != "_" { return project }
+            }
+        }
+        return nil
+    }
+
+    /// The session's native task list (`tasks/<session>/*.json`): done / total and the task in progress.
+    static func taskList(session: String, claudeDir: URL) -> (done: Int, total: Int, current: String?)? {
+        let dir = claudeDir.appendingPathComponent("tasks/\(session)")
+        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
+        var done = 0, total = 0; var current: String?
+        for f in files {
+            guard let d = FileManager.default.contents(atPath: f.path), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+            let status = o["status"] as? String ?? ""
+            if status == "deleted" { continue }
+            total += 1
+            if status == "completed" { done += 1 }
+            if status == "in_progress", current == nil { current = (o["activeForm"] as? String) ?? (o["subject"] as? String) }
+        }
+        return total == 0 ? nil : (done, total, current)
+    }
+
+    /// Focus slug + (when that project is not on the snapshot) a project row built from the session itself.
+    static func resolve(snapshot: NotchBandSnapshot, projects: [NotchBandProject], claudeDir: URL, now: Date,
+                        transcriptDate: (String) -> Date?) -> (slug: String, extra: NotchBandProject?)? {
+        guard let (session, at) = lastPrompt(historyURL: claudeDir.appendingPathComponent("history.jsonl")),
+              now.timeIntervalSince(at) <= maxAge else { return nil }
+        let slug = snapshot.agents.first(where: { $0.name == session })?.project ?? declaredProject(session: session, claudeDir: claudeDir)
+        guard let slug, !slug.isEmpty else { return nil }
+        if projects.contains(where: { $0.slug == slug }) { return (slug, nil) }
+        let tasks = taskList(session: session, claudeDir: claudeDir)
+        let busy = (transcriptDate(session).map { now.timeIntervalSince($0) < 90 } ?? false) || now.timeIntervalSince(at) < 90
+        return (slug, NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: busy ? .working : .quiet,
+                                       task: tasks?.current, done: tasks?.done, total: tasks?.total, lastActive: at, sessions: [session]))
+    }
+}
+
 // MARK: - Layout (who goes where)
 
 struct NotchBandLayout: Equatable {
     var focused: NotchBandProject?
-    /// The project that needs you, shown as the chip beside the notch (never the focused one).
+    /// The project that needs you, shown as the chip at the far left (never the focused one).
     var chip: NotchBandProject?
-    /// Every other project, nearest the notch first.
+    /// Every other project, most urgent first (left to right from the far-left edge).
     var left: [NotchBandProject]
     /// Projects dropped because they did not fit (shown as "+N").
     var overflow: Int
@@ -251,5 +332,13 @@ struct NotchBandLayout: Equatable {
             overflow += 1
         }
         return NotchBandLayout(focused: focused, chip: chip, left: left, overflow: overflow)
+    }
+
+    /// Nothing is working or waiting on the user anywhere (the focused project included): the left strip shows the
+    /// Archie colour strip instead of a list of quiet names (the user 12-03: "if no projects are running, then we just
+    /// bring that colorful strip").
+    var idle: Bool {
+        let all = [focused, chip].compactMap { $0 } + left
+        return !all.contains { $0.state == .working || $0.state == .needsYou }
     }
 }
