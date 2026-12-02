@@ -1,0 +1,7 @@
+{"generatedAt":"2026-12-03T09:59:58Z","agents":[
+ {"name":"a","project":"fresh-idle","status":"idle","role":"conversation","idleSince":"2026-12-03T09:31:00Z"},
+ {"name":"b","project":"old-idle","status":"idle","role":"conversation","idleSince":"2026-12-03T09:29:00Z"},
+ {"name":"c","project":"no-stamp-idle","status":"idle","role":"conversation"},
+ {"name":"d","project":"old-stale","status":"stale","role":"conversation","idleSince":"2026-12-03T07:00:00Z"},
+ {"name":"e","project":"stale-no-stamp","status":"stale","role":"conversation"},
+ {"name":"f","project":"mystery","status":"sleeping","role":"conversation"}]}

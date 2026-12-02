@@ -1,0 +1,4 @@
+{"generatedAt":"2026-12-03T09:59:58Z","agents":[
+ {"name":"a","project":"archie","status":"idle","role":"conversation","idleSince":"2026-12-03T09:50:00Z"},
+ {"name":"b","project":"archie","status":"queued","role":"executor"},
+ {"name":"c","project":"archie","status":"done","role":"executor"}]}

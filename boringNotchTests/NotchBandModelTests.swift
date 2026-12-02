@@ -1,0 +1,178 @@
+// Unit tests for the band model (notchband-v1 L1 + L2). Unhosted: the app never launches.
+// RED proof: run with `TEST_RUNNER_NOTCHBAND_RED=1` and every state test runs against its deliberately wrong mapping
+// and must FAIL; without it the same tests run against the real mapping and must PASS. The `…DiscriminatesWrongMapping`
+// tests keep that proof in the normal suite.
+import XCTest
+
+@MainActor
+final class NotchBandModelTests: XCTestCase {
+    private let now = NotchBandFixtures.now
+    private static let fixtureDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
+    private var red: Bool { ProcessInfo.processInfo.environment["NOTCHBAND_RED"] != nil }
+
+    private func fixture(_ name: String) throws -> Data {
+        try Data(contentsOf: Self.fixtureDir.appendingPathComponent("\(name).json"))
+    }
+
+    // One deliberately wrong mapping per state, each a plausible bug.
+    private static func wrong(_ base: @escaping NotchBandMapping.StateMap, _ patch: [String: NotchBandState]) -> NotchBandMapping.StateMap {
+        { status, source in status.flatMap { patch[$0] } ?? base(status, source) }
+    }
+    private static let wrongNeedsYou = wrong(NotchBandMapping.state, ["waiting": .working, "blocked": .working]) // ignores "needs you"
+    private static let wrongWorking: NotchBandMapping.StateMap = { s, src in s == "waiting" ? .needsYou : NotchBandMapping.state(status: s, waitingSource: src) } // pink without evidence
+    private static let wrongDone = wrong(NotchBandMapping.state, ["done": .quiet])
+    private static let wrongQuiet = wrong(NotchBandMapping.state, ["queued": .working])
+
+    private func project(_ name: String, map: @escaping NotchBandMapping.StateMap = NotchBandMapping.state) throws -> NotchBandProject? {
+        NotchBandMapping.projects(from: try fixture(name), fileDate: nil, now: now, stateMap: map).projects.first
+    }
+
+    // MARK: state per fixture (GREEN with the real mapping; RED with TEST_RUNNER_NOTCHBAND_RED=1)
+
+    func testNeedsYouFromWaitingOnEvidence() throws {
+        let p = try project("state-needs-you", map: red ? Self.wrongNeedsYou : NotchBandMapping.state)
+        XCTAssertEqual(p?.state, .needsYou)
+        XCTAssertEqual(p?.name, "USAID")
+        XCTAssertEqual(p?.task, "v9 pages")
+        XCTAssertEqual(p?.done, 1); XCTAssertEqual(p?.total, 2)
+    }
+
+    func testNeedsYouFromBlocked() throws {
+        XCTAssertEqual(try project("state-needs-you-blocked", map: red ? Self.wrongNeedsYou : NotchBandMapping.state)?.state, .needsYou)
+    }
+
+    func testWorkingIgnoresRegistryOnlyWaiting() throws {
+        let p = try project("state-working", map: red ? Self.wrongWorking : NotchBandMapping.state)
+        XCTAssertEqual(p?.state, .working)
+        XCTAssertEqual(p?.done, 1); XCTAssertEqual(p?.total, 2)
+    }
+
+    func testDoneWhenEveryRowIsDone() throws {
+        let p = try project("state-done", map: red ? Self.wrongDone : NotchBandMapping.state)
+        XCTAssertEqual(p?.state, .done)
+        XCTAssertEqual(p?.name, "CherryRoad")
+    }
+
+    func testQuietWhenIdleQueuedAndDoneMix() throws {
+        XCTAssertEqual(try project("state-quiet", map: red ? Self.wrongQuiet : NotchBandMapping.state)?.state, .quiet)
+    }
+
+    // MARK: RED kept in the normal suite: every fixture's answer changes under its wrong mapping
+
+    func testEachStateFixtureDiscriminatesWrongMapping() throws {
+        let cases: [(String, NotchBandMapping.StateMap, NotchBandState)] = [
+            ("state-needs-you", Self.wrongNeedsYou, .needsYou), ("state-needs-you-blocked", Self.wrongNeedsYou, .needsYou),
+            ("state-working", Self.wrongWorking, .working), ("state-done", Self.wrongDone, .done),
+            ("state-quiet", Self.wrongQuiet, .quiet),
+        ]
+        for (name, wrongMap, expected) in cases {
+            XCTAssertEqual(try project(name)?.state, expected, "GREEN \(name)")
+            XCTAssertNotEqual(try project(name, map: wrongMap)?.state, expected, "RED \(name) must fail under the wrong mapping")
+        }
+    }
+
+    // MARK: vocabulary
+
+    func testEveryArchieStatusIsMapped() {
+        let expected: [String: NotchBandState] = [
+            "idle": .quiet, "queued": .quiet, "stale": .quiet, "reporting": .working, "working": .working,
+            "blocked": .needsYou, "failed": .needsYou, "error": .needsYou, "done": .done,
+        ]
+        for (status, state) in expected { XCTAssertEqual(NotchBandMapping.state(status: status, waitingSource: nil), state, status) }
+        XCTAssertEqual(NotchBandMapping.state(status: "waiting", waitingSource: nil), .quiet)
+        for source in ["marker", "question", "page"] {
+            XCTAssertEqual(NotchBandMapping.state(status: "waiting", waitingSource: source), .needsYou)
+        }
+        XCTAssertNil(NotchBandMapping.state(status: "sleeping", waitingSource: nil))
+    }
+
+    func testVisibilityCutAndUnknownStatus() throws {
+        let r = NotchBandMapping.projects(from: try fixture("visibility"), fileDate: nil, now: now)
+        XCTAssertEqual(Set(r.projects.map(\.slug)), ["fresh-idle", "stale-no-stamp", "mystery"])
+        XCTAssertEqual(r.unknownStatuses, ["sleeping"])
+        XCTAssertEqual(r.projects.first { $0.slug == "mystery" }?.state, .quiet)
+    }
+
+    func testStaleSnapshotShowsNothing() throws {
+        // generatedAt 09:57:59 is 121 s before `now`.
+        XCTAssertTrue(NotchBandMapping.projects(from: try fixture("stale-snapshot"), fileDate: nil, now: now).projects.isEmpty)
+        // 119 s → shown.
+        XCTAssertEqual(NotchBandMapping.projects(from: try fixture("stale-snapshot"), fileDate: nil, now: now.addingTimeInterval(-2)).projects.count, 1)
+        // Missing file / garbage → nothing.
+        XCTAssertTrue(NotchBandMapping.projects(from: Data("not json".utf8), fileDate: now, now: now).projects.isEmpty)
+    }
+
+    func testDisplayNames() {
+        XCTAssertEqual(NotchBandMapping.displayName("usaid"), "USAID")
+        XCTAssertEqual(NotchBandMapping.displayName("cherryroad"), "CherryRoad")
+        XCTAssertEqual(NotchBandMapping.displayName("limpar-state-match"), "Limpar")
+        XCTAssertEqual(NotchBandMapping.displayName("env-settings"), "Env Settings")
+        XCTAssertEqual(NotchBandMapping.displayName("gfn-wifi-danang"), "GFN Wi-Fi")
+        XCTAssertEqual(NotchBandMapping.displayName("antenna"), "Antenna")
+        XCTAssertEqual(NotchBandMapping.displayName("boring-notch"), "Boring Notch")
+    }
+
+    func testZeroTasksHasNoCount() throws {
+        let data = Data(#"{"generatedAt":"2026-12-03T10:00:00Z","agents":[{"name":"a","project":"x","status":"working","role":"conversation","task":"t"}]}"#.utf8)
+        let p = NotchBandMapping.projects(from: data, fileDate: nil, now: now).projects.first
+        XCTAssertNil(p?.done); XCTAssertNil(p?.total); XCTAssertEqual(p?.task, "t")
+    }
+
+    // MARK: render fixture + layout
+
+    func testRenderFixtureLayout() throws {
+        let snapshot = try JSONDecoder().decode(NotchBandSnapshot.self, from: Data(NotchBandFixtures.render.utf8))
+        let projects = NotchBandMapping.projects(from: snapshot, fileDate: nil, now: now).projects
+        XCTAssertEqual(projects.map(\.slug), ["usaid", "antenna", "env-settings", "cherryroad", "archie", "me-grants"])
+        let tracker = NotchBandFocusTracker { NotchBandFixtures.transcriptDates[$0] }
+        let focus = tracker.focus(snapshot: snapshot, projects: projects, now: now)
+        XCTAssertEqual(focus, "antenna")
+        let layout = NotchBandLayout.make(projects: projects, focusSlug: focus)
+        XCTAssertEqual(layout.focused?.name, "Antenna")
+        XCTAssertEqual(layout.chip?.name, "USAID")
+        XCTAssertEqual(layout.left.map(\.name), ["Env Settings", "CherryRoad", "Archie", "ME Grants"])
+        XCTAssertEqual(layout.overflow, 0)
+    }
+
+    func testOverflowDropsQuietestOldestFirst() throws {
+        let snapshot = try JSONDecoder().decode(NotchBandSnapshot.self, from: Data(NotchBandFixtures.render.utf8))
+        let projects = NotchBandMapping.projects(from: snapshot, fileDate: nil, now: now).projects
+        let layout = NotchBandLayout.make(projects: projects, focusSlug: "antenna", available: 300, spacing: 10,
+                                          widthOf: { _ in 80 }, chipWidth: { _ in 100 }, plusWidth: { _ in 20 })
+        // chip 100 + 2 × 80 + "+2" 20 + 3 gaps = 310 > 300 → 1 left; 100 + 80 + 20 + 20 = 220 fits.
+        XCTAssertEqual(layout.left.map(\.slug), ["env-settings"])
+        XCTAssertEqual(layout.overflow, 3)
+    }
+
+    func testNoNeedsYouMeansNoChip() {
+        let p = NotchBandProject(slug: "a", name: "A", state: .working, lastActive: now, sessions: [])
+        let q = NotchBandProject(slug: "b", name: "B", state: .quiet, lastActive: now, sessions: [])
+        let layout = NotchBandLayout.make(projects: [p, q], focusSlug: "b")
+        XCTAssertNil(layout.chip); XCTAssertEqual(layout.focused?.slug, "b"); XCTAssertEqual(layout.left.map(\.slug), ["a"])
+    }
+
+    // MARK: L2 focus
+
+    func testFocusMovesWhenASessionStartsWorking() throws {
+        func snap(_ rows: [(String, String, String)]) -> NotchBandSnapshot {
+            NotchBandSnapshot(generatedAt: nil, agents: rows.map {
+                NotchBandAgent(name: $0.0, project: $0.1, status: $0.2, role: "conversation")
+            })
+        }
+        let tracker = NotchBandFocusTracker { ["a": self.now.addingTimeInterval(-10), "b": self.now.addingTimeInterval(-500)][$0] }
+        let projects = ["x", "y"].map { NotchBandProject(slug: $0, name: $0, state: .working, lastActive: now, sessions: []) }
+        XCTAssertEqual(tracker.focus(snapshot: snap([("a", "x", "working"), ("b", "y", "idle")]), projects: projects, now: now), "x")
+        // Still the newest transcript while b stays idle.
+        XCTAssertEqual(tracker.focus(snapshot: snap([("a", "x", "working"), ("b", "y", "idle")]), projects: projects, now: now.addingTimeInterval(5)), "x")
+        // the user types into b: it goes idle → working.
+        XCTAssertEqual(tracker.focus(snapshot: snap([("a", "x", "working"), ("b", "y", "working")]), projects: projects, now: now.addingTimeInterval(10)), "y")
+        // a keeps working (no new turn start) → focus stays on y.
+        XCTAssertEqual(tracker.focus(snapshot: snap([("a", "x", "working"), ("b", "y", "working")]), projects: projects, now: now.addingTimeInterval(20)), "y")
+    }
+
+    func testFocusFallsBackToMostUrgentProject() {
+        let tracker = NotchBandFocusTracker { _ in nil }
+        let p = [NotchBandProject(slug: "n", name: "N", state: .needsYou, lastActive: now, sessions: [])]
+        XCTAssertEqual(tracker.focus(snapshot: NotchBandSnapshot(generatedAt: nil, agents: []), projects: p, now: now), "n")
+    }
+}

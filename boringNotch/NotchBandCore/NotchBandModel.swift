@@ -1,0 +1,255 @@
+// NotchBandModel.swift — the data behind the full-screen band (notchband-v1 L1 + L2).
+// Foundation only: compiled into the app AND the unhosted `boringNotchTests` bundle, so the tests never launch the app.
+// Source: `~/.claude/run-status/archie-snapshot.json`, written by the Archie app every few seconds.
+import Foundation
+
+/// The four states a project's three squares can show, in precedence order (higher wins).
+enum NotchBandState: Int, Comparable, CaseIterable, Sendable {
+    case quiet = 0, done = 1, working = 2, needsYou = 3
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// One `agents[]` row of the Archie snapshot. Every field is optional so an unexpected row never drops the file.
+struct NotchBandAgent: Decodable, Equatable, Sendable {
+    var name: String?
+    var project: String?
+    var status: String?
+    var kind: String?
+    var role: String?
+    var task: String?
+    var shortTask: String?
+    var taskSegments: [String]?
+    var updated: String?
+    var idleSince: String?
+    var waitingSource: String?
+}
+
+struct NotchBandSnapshot: Decodable, Sendable {
+    var generatedAt: String?
+    var agents: [NotchBandAgent]
+}
+
+struct NotchBandProject: Equatable, Identifiable, Sendable {
+    var slug: String
+    var name: String
+    var state: NotchBandState
+    var task: String?
+    var done: Int?
+    var total: Int?
+    var lastActive: Date
+    var sessions: [String]
+    var id: String { slug }
+}
+
+enum NotchBandMapping {
+    /// An idle (or stale) row counts only while its last turn ended within this window (the user's "idle for more than 30 min" cut).
+    static let liveIdleWindow: TimeInterval = 30 * 60
+    /// Snapshot older than this → Archie is not running; no projects are shown.
+    static let staleSnapshotAge: TimeInterval = 120
+
+    /// Archie's full status vocabulary (ArchieMac/UI/Model.swift `AgentState` + the decoder's `error` alias) → band state.
+    /// `waiting` is pink only on evidence (`waitingSource`: marker / question / page), the same rule Archie uses
+    /// (`AgentStatus.isWaitingForRaza`); a registry-only `waiting` is often a local dialog such as `/config`.
+    static func state(status: String?, waitingSource: String?) -> NotchBandState? {
+        switch status {
+        case "waiting": return waitingSource == nil ? .quiet : .needsYou
+        case "blocked", "failed", "error": return .needsYou
+        case "working", "reporting": return .working
+        case "done": return .done
+        case "idle", "queued", "stale": return .quiet
+        default: return nil // unknown → caller treats as quiet and lists it
+        }
+    }
+
+    static let displayOverrides: [String: String] = [
+        "usaid": "USAID", "cherryroad": "CherryRoad", "limpar-state-match": "Limpar",
+        "env-settings": "Env Settings", "gfn-wifi-danang": "GFN Wi-Fi",
+        "me-grants": "ME Grants", // added by the manager: the approved render's fixture name
+    ]
+
+    static func displayName(_ slug: String) -> String {
+        if let name = displayOverrides[slug] { return name }
+        return slug.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
+    static func parseDate(_ string: String?) -> Date? {
+        guard let string else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: string) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: string)
+    }
+
+    /// Whether a row keeps its project on the band.
+    static func isLive(_ agent: NotchBandAgent, now: Date) -> Bool {
+        guard let status = agent.status else { return false }
+        guard status == "idle" || status == "stale" else { return true }
+        guard let since = parseDate(agent.idleSince) else { return status == "stale" }
+        return now.timeIntervalSince(since) <= liveIdleWindow
+    }
+
+    struct Result: Equatable {
+        var projects: [NotchBandProject]
+        var unknownStatuses: [String]
+    }
+
+    /// Snapshot → projects. `fileDate` is the file's mtime, used when `generatedAt` is missing.
+    typealias StateMap = (_ status: String?, _ waitingSource: String?) -> NotchBandState?
+
+    static func projects(from data: Data, fileDate: Date?, now: Date, stateMap: StateMap = state) -> Result {
+        guard let snapshot = try? JSONDecoder().decode(NotchBandSnapshot.self, from: data) else {
+            return Result(projects: [], unknownStatuses: [])
+        }
+        return projects(from: snapshot, fileDate: fileDate, now: now, stateMap: stateMap)
+    }
+
+    /// `stateMap` is injectable only so the tests can prove each fixture fails against a wrong mapping (RED).
+    static func projects(from snapshot: NotchBandSnapshot, fileDate: Date?, now: Date, stateMap: StateMap = state) -> Result {
+        guard let stamp = parseDate(snapshot.generatedAt) ?? fileDate,
+              now.timeIntervalSince(stamp) <= staleSnapshotAge else { return Result(projects: [], unknownStatuses: []) }
+        var unknown = Set<String>()
+        var groups: [String: [NotchBandAgent]] = [:]
+        for agent in snapshot.agents {
+            guard let project = agent.project, !project.isEmpty, isLive(agent, now: now) else { continue }
+            groups[project, default: []].append(agent)
+        }
+        var projects: [NotchBandProject] = []
+        for (slug, agents) in groups {
+            func rowState(_ a: NotchBandAgent) -> NotchBandState {
+                if let s = stateMap(a.status, a.waitingSource) { return s }
+                unknown.insert(a.status ?? "<nil>")
+                return .quiet
+            }
+            let states = agents.map(rowState)
+            let projectState: NotchBandState =
+                states.contains(.needsYou) ? .needsYou :
+                states.contains(.working) ? .working :
+                states.allSatisfy({ $0 == .done }) ? .done : .quiet
+            // The row that speaks for the project: its conversation session (most urgent, then the one with a task
+            // list); a project with no live conversation row falls back to its most urgent row of any kind.
+            let ranked = agents.enumerated().sorted { l, r in
+                let ls = states[l.offset], rs = states[r.offset]
+                if ls != rs { return ls > rs }
+                let lt = (l.element.taskSegments?.isEmpty == false), rt = (r.element.taskSegments?.isEmpty == false)
+                if lt != rt { return lt }
+                return l.offset < r.offset
+            }.map(\.element)
+            let lead = ranked.first(where: { $0.role == "conversation" }) ?? ranked.first!
+            let segments = lead.taskSegments ?? []
+            let task = [lead.shortTask, lead.task].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            let lastActive = agents.compactMap { a -> Date? in
+                if a.status == "idle" || a.status == "stale" { return parseDate(a.idleSince) }
+                return parseDate(a.updated) ?? stamp
+            }.max() ?? .distantPast
+            projects.append(NotchBandProject(
+                slug: slug, name: displayName(slug), state: projectState, task: task,
+                done: segments.isEmpty ? nil : segments.filter { $0 == "completed" }.count,
+                total: segments.isEmpty ? nil : segments.count,
+                lastActive: lastActive, sessions: agents.compactMap(\.name)))
+        }
+        projects.sort(by: urgencyOrder)
+        return Result(projects: projects, unknownStatuses: unknown.sorted())
+    }
+
+    /// Most urgent first, then most recently active, then slug (stable).
+    static func urgencyOrder(_ l: NotchBandProject, _ r: NotchBandProject) -> Bool {
+        if l.state != r.state { return l.state > r.state }
+        if l.lastActive != r.lastActive { return l.lastActive > r.lastActive }
+        return l.slug < r.slug
+    }
+}
+
+// MARK: - L2 focus
+
+/// Warp exposes no API for the front tab, so the focused project is inferred.
+/// Rule: each conversation session gets a "user active" time — seeded on first sight from its transcript's mtime
+/// (`~/.claude/projects/*/<session>.jsonl`, mtime only, never the content) or else its `idleSince`, then moved to
+/// `now` whenever the band SEES it go from not-working to working (a turn starts only on a user message).
+/// The focused project is the one whose session has the latest user-active time. No conversation session → the
+/// most urgent, most recently active project.
+/// Known failure: a message typed into a session that is already working does not move the focus, and at launch a
+/// busy background session's transcript can be newer than the one the user is reading.
+@MainActor
+final class NotchBandFocusTracker {
+    private var userActive: [String: Date] = [:]
+    private var lastStatus: [String: String] = [:]
+    private let transcriptDate: (String) -> Date?
+
+    init(transcriptDate: @escaping (String) -> Date?) { self.transcriptDate = transcriptDate }
+
+    func focus(snapshot: NotchBandSnapshot, projects: [NotchBandProject], now: Date) -> String? {
+        let shown = Set(projects.map(\.slug))
+        var best: (date: Date, slug: String)?
+        for agent in snapshot.agents where agent.role == "conversation" {
+            guard let name = agent.name, let slug = agent.project, let status = agent.status else { continue }
+            if userActive[name] == nil {
+                userActive[name] = transcriptDate(name) ?? NotchBandMapping.parseDate(agent.idleSince) ?? .distantPast
+            } else if status == "working", let previous = lastStatus[name], previous != "working", previous != "reporting" {
+                userActive[name] = now
+            }
+            lastStatus[name] = status
+            guard shown.contains(slug), let date = userActive[name] else { continue }
+            if best == nil || date > best!.date { best = (date, slug) }
+        }
+        return best?.slug ?? projects.first?.slug
+    }
+
+    /// Finds `<session>.jsonl` under `~/.claude/projects/*/` and returns its mtime (paths cached per session).
+    static func transcriptLookup(root: URL) -> (String) -> Date? {
+        var cache: [String: URL] = [:]
+        return { session in
+            let fm = FileManager.default
+            if let url = cache[session], let d = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date { return d }
+            guard let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return nil }
+            for dir in dirs {
+                let url = dir.appendingPathComponent("\(session).jsonl")
+                if let d = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date {
+                    cache[session] = url
+                    return d
+                }
+            }
+            return nil
+        }
+    }
+}
+
+// MARK: - Layout (who goes where)
+
+struct NotchBandLayout: Equatable {
+    var focused: NotchBandProject?
+    /// The project that needs you, shown as the chip beside the notch (never the focused one).
+    var chip: NotchBandProject?
+    /// Every other project, nearest the notch first.
+    var left: [NotchBandProject]
+    /// Projects dropped because they did not fit (shown as "+N").
+    var overflow: Int
+
+    /// `widthOf` measures one left item (dots + name); `chipWidth` the chip; `available` the left strip's width.
+    static func make(projects: [NotchBandProject], focusSlug: String?, available: CGFloat = .infinity,
+                     spacing: CGFloat = 10, widthOf: (NotchBandProject) -> CGFloat = { _ in 0 },
+                     chipWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, plusWidth: (Int) -> CGFloat = { _ in 0 }) -> NotchBandLayout {
+        let ordered = projects.sorted(by: NotchBandMapping.urgencyOrder)
+        let focused = ordered.first { $0.slug == focusSlug } ?? ordered.first
+        let rest = ordered.filter { $0.slug != focused?.slug }
+        let chip = rest.first { $0.state == .needsYou }
+        var left = rest.filter { $0.slug != chip?.slug }
+        var overflow = 0
+        func total() -> CGFloat {
+            var w = chip.map(chipWidth) ?? 0
+            var count = chip == nil ? 0 : 1
+            for p in left { w += widthOf(p); count += 1 }
+            if overflow > 0 { w += plusWidth(overflow); count += 1 }
+            return w + spacing * CGFloat(max(count - 1, 0))
+        }
+        // Drop the quietest, oldest first (the end of the urgency order).
+        while !left.isEmpty, total() > available {
+            left.removeLast()
+            overflow += 1
+        }
+        return NotchBandLayout(focused: focused, chip: chip, left: left, overflow: overflow)
+    }
+}

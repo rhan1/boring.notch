@@ -1,0 +1,4 @@
+{"generatedAt":"2026-12-03T09:59:58Z","agents":[
+ {"name":"a","project":"antenna","status":"working","role":"conversation","shortTask":"v1 build","taskSegments":["completed","inProgress"]},
+ {"name":"b","project":"antenna","status":"waiting","role":"conversation"},
+ {"name":"c","project":"antenna","status":"done","role":"executor"}]}

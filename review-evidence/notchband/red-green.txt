@@ -1,0 +1,13 @@
+GREEN: xcodebuild test -project boringNotch.xcodeproj -scheme boringNotch -derivedDataPath .build/dd -only-testing:boringNotchTests
+Test Suite 'NotchBandModelTests' passed at 2026-12-03 01:30:35.393.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.565 (1.977) seconds
+** TEST SUCCEEDED **
+
+RED: TEST_RUNNER_NOTCHBAND_RED=1 xcodebuild test ... (each state test runs against its deliberately wrong mapping)
+NotchBandModelTests.swift:52: error: -[boringNotchTests.NotchBandModelTests testDoneWhenEveryRowIsDone] : XCTAssertEqual failed: ("Optional(boringNotchTests.NotchBandState.quiet)") is not equal to ("Optional(boringNotchTests.NotchBandState.done)")
+NotchBandModelTests.swift:41: error: -[boringNotchTests.NotchBandModelTests testNeedsYouFromBlocked] : XCTAssertEqual failed: ("Optional(boringNotchTests.NotchBandState.working)") is not equal to ("Optional(boringNotchTests.NotchBandState.needsYou)")
+NotchBandModelTests.swift:34: error: -[boringNotchTests.NotchBandModelTests testNeedsYouFromWaitingOnEvidence] : XCTAssertEqual failed: ("Optional(boringNotchTests.NotchBandState.working)") is not equal to ("Optional(boringNotchTests.NotchBandState.needsYou)")
+NotchBandModelTests.swift:57: error: -[boringNotchTests.NotchBandModelTests testQuietWhenIdleQueuedAndDoneMix] : XCTAssertEqual failed: ("Optional(boringNotchTests.NotchBandState.working)") is not equal to ("Optional(boringNotchTests.NotchBandState.quiet)")
+NotchBandModelTests.swift:46: error: -[boringNotchTests.NotchBandModelTests testWorkingIgnoresRegistryOnlyWaiting] : XCTAssertEqual failed: ("Optional(boringNotchTests.NotchBandState.needsYou)") is not equal to ("Optional(boringNotchTests.NotchBandState.working)")
+	 Executed 16 tests, with 7 failures (0 unexpected) in 0.795 (0.812) seconds
+** TEST FAILED **
