@@ -44,8 +44,15 @@ final class FullscreenMediaDetector: ObservableObject {
         for space in spaces {
             if let uuid = space.screenUUID {
                 let shouldDetect: Bool
-                if Defaults[.hideNotchOption] == .nowPlayingOnly, let musicSourceBundle = MusicManager.shared.bundleIdentifier  {
-                    shouldDetect = space.runningApps.contains(musicSourceBundle)
+                if Defaults[.hideNotchOption] == .nowPlayingOnly {
+                    // 2026-12-03 (the user: "Boring notch dictation animations … not working again"): with no music source
+                    // known yet — every relaunch — the old code fell through to `true` and hid the notch over EVERY
+                    // full-screen app, Archie's dictation view included. "Now playing only" now means exactly that.
+                    if let musicSourceBundle = MusicManager.shared.bundleIdentifier {
+                        shouldDetect = space.runningApps.contains(musicSourceBundle)
+                    } else {
+                        shouldDetect = false
+                    }
                 } else {
                     shouldDetect = true
                 }
