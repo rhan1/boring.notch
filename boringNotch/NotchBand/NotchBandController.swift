@@ -93,6 +93,7 @@ final class NotchBandController {
     private var cancellables: Set<AnyCancellable> = []
     private var snapshotTimer: Timer?
     private var pointerTimer: Timer?
+    private var layoutTimer: Timer?
     private var started = false
 
     private init() {
@@ -115,6 +116,10 @@ final class NotchBandController {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in Task { @MainActor in self?.evaluate() } }
             .store(in: &cancellables)
+        // A full-screen app can switch, or resize, without a Space change: re-check which app owns the top strip.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .sink { [weak self] _ in Task { @MainActor in self?.evaluate() } }
+            .store(in: &cancellables)
         IndicesManager.shared.$quotes
             .map { $0.map(NotchBandMarket.from) }
             .sink { [weak self] in self?.store.markets = $0 }
@@ -128,9 +133,46 @@ final class NotchBandController {
         let full = FullscreenMediaDetector.shared.fullscreenScreens
         return NSScreen.screens.compactMap { screen in
             guard let uuid = screen.displayUUID, full.contains(uuid), screen.safeAreaInsets.top > 0,
-                  screen.auxiliaryTopLeftArea != nil, screen.auxiliaryTopRightArea != nil else { return nil }
+                  screen.auxiliaryTopLeftArea != nil, screen.auxiliaryTopRightArea != nil,
+                  Self.topStripIsEmpty(on: screen) else { return nil }
             return (uuid, screen)
         }
+    }
+
+    /// 2026-12-03 (the user, first live check: "it went over the app itself"): some full-screen apps (Warp) draw into the
+    /// strips beside the notch instead of leaving them black. The band only belongs where macOS left the strip empty:
+    /// the front-most normal window on this screen must start at or below the notch's bottom edge. Window owner and
+    /// bounds need no Screen Recording permission.
+    static func topStripIsEmpty(on screen: NSScreen) -> Bool {
+        guard let primary = NSScreen.screens.first else { return false }
+        let f = screen.frame
+        let topCG = primary.frame.maxY - f.maxY                     // this screen's top edge in CG (top-left) coords
+        let stripBottomCG = topCG + screen.safeAreaInsets.top
+        let screenCG = CGRect(x: f.minX, y: topCG, width: f.width, height: f.height)
+        let me = Int(ProcessInfo.processInfo.processIdentifier)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        // 1. An app window drawn IN the strip — e.g. Warp's full-screen title bar (layer 26, 1800 x 39 at the top,
+        //    seen live 12-03) — means the app uses that space: no band. System chrome (the menu bar's own backing,
+        //    the Dock, status items) does not count, nor do narrow windows (menu extras).
+        let strip = CGRect(x: f.minX, y: topCG, width: f.width, height: screen.safeAreaInsets.top)
+        let system: Set<String> = ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight"]
+        for w in list {
+            guard (w[kCGWindowOwnerPID as String] as? Int) != me, !system.contains(w[kCGWindowOwnerName as String] as? String ?? ""),
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = b["X"], let y = b["Y"], let wd = b["Width"], let ht = b["Height"] else { continue }
+            let r = CGRect(x: x, y: y, width: wd, height: ht).intersection(strip)
+            if !r.isNull, r.width >= strip.width * 0.4, r.height >= 4 { return false }
+        }
+        // 2. Otherwise the front-most big normal window must start at or below the strip.
+        for w in list {                                              // front to back
+            guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowOwnerPID as String] as? Int) != me,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = b["X"], let y = b["Y"], let wd = b["Width"], let ht = b["Height"], wd >= 200, ht >= 200 else { continue }
+            let r = CGRect(x: x, y: y, width: wd, height: ht)
+            guard r.intersects(screenCG), r.intersection(screenCG).width >= screenCG.width * 0.5 else { continue }
+            return r.minY >= stripBottomCG - 1                       // the front-most big window decides
+        }
+        return false                                                 // nothing found: stay out of the way
     }
 
     func evaluate() {
@@ -143,6 +185,14 @@ final class NotchBandController {
         }
         for (uuid, screen) in eligible { show(on: screen, uuid: uuid) }
         setActive(!panels.isEmpty)
+        // While any notched screen is full screen, re-check every 0.5 s (a title bar that slides into the strip must clear the band at once) (a window can grow into the strip without an
+        // app switch). Stops when no screen is full screen.
+        let anyFull = !FullscreenMediaDetector.shared.fullscreenScreens.isEmpty && Defaults[.notchBandEnabled]
+        if anyFull, layoutTimer == nil {
+            layoutTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.evaluate() }
+            }
+        } else if !anyFull { layoutTimer?.invalidate(); layoutTimer = nil }
     }
 
     private func show(on screen: NSScreen, uuid: String) {
