@@ -64,11 +64,17 @@ final class NotchBandStore: ObservableObject {
         let sup = NotchBandPromptFocus.supplement(snapshot: snapshot, projects: result.projects, claudeDir: claudeDir, now: now,
                                                   transcriptDate: transcriptDate)
         result.projects.append(contentsOf: sup.extras)
+        // Every project Archie knows (idle ones too) can own an open page; a page brings its project back onto the band.
+        let known = Array(Set(result.projects.map(\.slug) + snapshot.agents.compactMap(\.project).filter { !$0.isEmpty }))
         let pages = NotchBandOpenPages.waitingSlugs(
-            stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: result.projects.map(\.slug),
+            stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: known,
             isAlive: { kill($0, 0) == 0 || errno == EPERM })
         for i in result.projects.indices where pages.contains(result.projects[i].slug) && result.projects[i].state != .needsYou {
             result.projects[i].state = .needsYou
+        }
+        for slug in pages where !result.projects.contains(where: { $0.slug == slug }) {
+            result.projects.append(NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: .needsYou,
+                                                    task: nil, done: nil, total: nil, lastActive: now, sessions: []))
         }
         if let f = sup.focus {
             focus = f
