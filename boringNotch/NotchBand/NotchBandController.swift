@@ -65,7 +65,7 @@ final class NotchBandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The SwiftUI root of one panel. TimelineView ticks at ≤ 15 fps and pauses when the band is hidden.
+/// The SwiftUI root of one panel. Only the animated leaves tick (≤ 15 fps); they pause when the band is hidden.
 struct NotchBandPanelView: View {
     @ObservedObject var store: NotchBandStore
     var side: NotchBandStrip.Side
@@ -75,11 +75,9 @@ struct NotchBandPanelView: View {
 
     var body: some View {
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth)
-        TimelineView(.animation(minimumInterval: NotchBandTokens.frameInterval, paused: !store.visible || store.menuBarRevealed)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            NotchBandStrip(side: side, layout: layout, markets: store.markets, t: t, width: width)
-                .frame(width: width, height: height)
-        }
+        NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width)
+            .frame(width: width, height: height)
+            .environment(\.notchBandPaused, !store.visible || store.menuBarRevealed)
         .opacity(store.menuBarRevealed ? 0 : 1)
         .animation(.easeOut(duration: 0.15), value: store.menuBarRevealed)
         .environment(\.colorScheme, .dark)
@@ -163,6 +161,8 @@ final class NotchBandController {
             let panel = NotchBandPanel(frame: frame)
             let host = NSHostingView(rootView: NotchBandPanelView(store: store, side: side, width: frame.width, leftWidth: lw, height: height))
             host.frame = CGRect(origin: .zero, size: frame.size)
+            // Fixed-size panel: no intrinsic-size/constraint work on every animation tick (that cost ~65 % of a core).
+            host.sizingOptions = []
             panel.contentView = host
             panel.setFrame(frame, display: false)
             panel.orderFrontRegardless()

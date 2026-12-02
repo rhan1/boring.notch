@@ -57,7 +57,6 @@ enum NotchBandTokens {
     static func width(_ s: String, _ font: NSFont) -> CGFloat {
         ceil((s as NSString).size(withAttributes: [.font: font]).width)
     }
-    static func pulse(_ t: Double) -> Double { 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 2 * .pi)) }
 }
 
 private typealias K = NotchBandTokens
@@ -81,6 +80,21 @@ extension EnvironmentValues {
     }
 }
 
+private struct NotchBandFixedTimeKey: EnvironmentKey { static let defaultValue: Double? = nil }
+private struct NotchBandPausedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Renders pin the animation phase (0 ..< 1); the live band leaves it nil and runs on the clock.
+    var notchBandFixedTime: Double? {
+        get { self[NotchBandFixedTimeKey.self] }
+        set { self[NotchBandFixedTimeKey.self] = newValue }
+    }
+    /// True while the band is hidden: every animated leaf stops ticking.
+    var notchBandPaused: Bool {
+        get { self[NotchBandPausedKey.self] }
+        set { self[NotchBandPausedKey.self] = newValue }
+    }
+}
+
 /// Text that honours the render filter.
 private struct BandText: View {
     @Environment(\.notchBandRenderFilter) private var filter
@@ -98,7 +112,7 @@ struct NotchBandWorkingLine: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(K.track).frame(width: width, height: 2)
-            let band = max(8, width * 0.35); let x = (width + band) * CGFloat(t) - band
+            let (band, x) = NotchBandMotion.sweep(width: width, t)
             Capsule().fill(LinearGradient(colors: [color.opacity(0), color.opacity(0.95), color.opacity(0)], startPoint: .leading, endPoint: .trailing))
                 .frame(width: band, height: 2).offset(x: x)
                 .mask(Capsule().frame(width: width, height: 2).frame(maxWidth: .infinity, alignment: .leading))
@@ -128,34 +142,45 @@ struct NotchBandSpark: View {
 /// Three squares; the whole cluster follows the project's most urgent state (rule 2).
 struct NotchBandSquares: View {
     @Environment(\.notchBandRenderFilter) private var filter
-    var project: NotchBandProject; var t: Double; var size: CGFloat = K.square
-    private func twinkle(_ i: Int) -> Double {
-        0.62 + 0.38 * (0.5 + 0.5 * sin((t + Double(i) * 0.37 + Double(project.name.count) * 0.11) * 2 * .pi))
-    }
+    @Environment(\.notchBandFixedTime) private var fixed
+    @Environment(\.notchBandPaused) private var paused
+    var project: NotchBandProject; var size: CGFloat = K.square
     var body: some View {
+        Group {
+            // Renders pin the phase and draw in SwiftUI; the live band draws the same math in layers.
+            if let fixed { cluster(fixed) } else { NotchBandLiveSquares(project: project, size: size, paused: paused) }
+        }
+        .frame(width: CGFloat(K.squares) * size + CGFloat(K.squares - 1) * K.squareGap, height: size)
+        .opacity(filter.showsSquares(project.state))
+    }
+    private func cluster(_ t: Double) -> some View {
         HStack(spacing: K.squareGap) {
             ForEach(0..<K.squares, id: \.self) { i in
                 let st = project.state
                 let c: Color = st == .quiet ? K.quietColor(project.name, i) : K.stateColor(st)
-                let o: Double = st == .quiet ? twinkle(i) : st == .needsYou ? K.pulse(t) : st == .done ? 0.7 : 1
+                let (o, scale) = NotchBandMotion.square(project, i, t)
                 RoundedRectangle(cornerRadius: K.squareRadius).fill(c.opacity(o)).frame(width: size, height: size)
-                    .scaleEffect(st == .quiet ? 0.86 + 0.14 * twinkle(i) : 1)
+                    .scaleEffect(scale)
             }
         }
-        .opacity(filter.showsSquares(project.state))
     }
 }
 
 /// Progress like the peek header: a thin bar with the header sweep.
 struct NotchBandProgress: View {
     @Environment(\.notchBandRenderFilter) private var filter
-    var done: Int; var total: Int; var t: Double; var w: CGFloat = 46
+    @Environment(\.notchBandFixedTime) private var fixed
+    @Environment(\.notchBandPaused) private var paused
+    var done: Int; var total: Int; var w: CGFloat = 46
     var body: some View {
         let fill = w * CGFloat(done) / CGFloat(max(total, 1))
         ZStack(alignment: .leading) {
             Capsule().fill(K.track).frame(width: w, height: 3)
             Capsule().fill(K.working.opacity(0.9)).frame(width: fill, height: 3)
-            NotchBandWorkingLine(t: t, width: fill).opacity(0.9)
+            Group {
+                if let fixed { NotchBandWorkingLine(t: fixed, width: fill) } else { NotchBandLiveSweep(width: fill, paused: paused) }
+            }
+            .frame(width: fill, height: 2).opacity(fixed == nil ? 1 : 0.9) // the layer view applies its own 0.9
         }
         .bandShape(filter)
     }
@@ -164,10 +189,12 @@ struct NotchBandProgress: View {
 /// The project that needs you: squares · name · task · n/m · pulsing "needs you".
 struct NotchBandChip: View {
     @Environment(\.notchBandRenderFilter) private var filter
-    var project: NotchBandProject; var t: Double
+    @Environment(\.notchBandFixedTime) private var fixed
+    @Environment(\.notchBandPaused) private var paused
+    var project: NotchBandProject
     var body: some View {
         HStack(spacing: 6) {
-            NotchBandSquares(project: project, t: t)
+            NotchBandSquares(project: project)
             BandText(project.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
             if let task = project.task {
                 BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
@@ -177,7 +204,9 @@ struct NotchBandChip: View {
                 BandText("\(done)/\(total)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
             }
             HStack(spacing: 4) {
-                Circle().fill(K.needsYou).frame(width: 6, height: 6).opacity(K.pulse(t)).bandShape(filter)
+                Group {
+                    if let fixed { Circle().fill(K.needsYou).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused) }
+                }.frame(width: 6, height: 6).bandShape(filter)
                 BandText("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
             }
         }
@@ -227,17 +256,17 @@ struct NotchBandMarkets: View {
 
 /// LEFT strip (right-aligned toward the notch): "+N" · other projects (farthest first) · the needs-you chip.
 struct NotchBandLeft: View {
-    var layout: NotchBandLayout; var t: Double
+    var layout: NotchBandLayout
     var body: some View {
         HStack(spacing: 10) {
             if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
             ForEach(layout.left.reversed()) { p in
                 HStack(spacing: 5) {
-                    NotchBandSquares(project: p, t: t)
+                    NotchBandSquares(project: p)
                     BandText(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
                 }
             }
-            if let chip = layout.chip { NotchBandChip(project: chip, t: t) }
+            if let chip = layout.chip { NotchBandChip(project: chip) }
         }
     }
 
@@ -248,12 +277,12 @@ struct NotchBandLeft: View {
 /// RIGHT strip (left-aligned from the notch): the focused project, then markets at the far right.
 struct NotchBandRight: View {
     @Environment(\.notchBandRenderFilter) private var filter
-    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double
+    var layout: NotchBandLayout; var markets: [NotchBandMarket]
     var body: some View {
         HStack(spacing: 10) {
             if let p = layout.focused {
                 HStack(spacing: 7) {
-                    NotchBandSquares(project: p, t: t, size: K.focusSquare)
+                    NotchBandSquares(project: p, size: K.focusSquare)
                     BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
                     if let d = p.done, let n = p.total {
                         BandText("\(d)/\(n) tasks").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
@@ -263,7 +292,7 @@ struct NotchBandRight: View {
                         BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
                     }
-                    if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n, t: t) }
+                    if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n) }
                 }
             }
             Spacer(minLength: 10)
@@ -275,12 +304,12 @@ struct NotchBandRight: View {
 /// One side of the band, sized to its auxiliary top area.
 struct NotchBandStrip: View {
     enum Side { case left, right }
-    var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double; var width: CGFloat
+    var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
     var body: some View {
         Group {
             switch side {
-            case .left: NotchBandLeft(layout: layout, t: t)
-            case .right: NotchBandRight(layout: layout, markets: markets, t: t)
+            case .left: NotchBandLeft(layout: layout)
+            case .right: NotchBandRight(layout: layout, markets: markets)
             }
         }
         .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: side == .left ? .trailing : .leading)
@@ -296,13 +325,14 @@ struct NotchBandFullView: View {
     var stripWidth: CGFloat = 790; var notchWidth: CGFloat = 220
     var body: some View {
         HStack(spacing: 0) {
-            NotchBandStrip(side: .left, layout: layout, markets: markets, t: t, width: stripWidth)
+            NotchBandStrip(side: .left, layout: layout, markets: markets, width: stripWidth)
             UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10).fill(Color.black)
                 .frame(width: notchWidth, height: K.bandHeight)
-            NotchBandStrip(side: .right, layout: layout, markets: markets, t: t, width: stripWidth)
+            NotchBandStrip(side: .right, layout: layout, markets: markets, width: stripWidth)
         }
         .frame(width: 2 * stripWidth + notchWidth, height: K.bandHeight)
         .background(Color.black)
+        .environment(\.notchBandFixedTime, t)
     }
 }
 

@@ -4,4 +4,10 @@ GATE frame_to_frame text=[0, 0, 0, 0, 0, 0, 0, 0] quiet_squares=[1904, 1904, 189
 GATE text_pixels_changed=0 of 11638 covered; per frame vs f0 [0, 0, 0, 0, 0, 0, 0] [none max channel delta 0] → PASS (= 0)
 GATE quiet_square_pixels_changed=1920 of 1920; per frame vs f0 [1904, 1904, 1920, 1920, 1920, 1920, 1904] → PASS (> 0)
 GATE needs_you_square_pixels_changed=960 of 960; per frame vs f0 [960, 960, 960, 0, 960, 960, 960] → PASS (> 0)
+PARITY squares USAID (needsYou) max-channel-delta/pixels-differing per frame: 10/84 13/84 14/84 13/84 10/84 8/84 6/108 8/84
+PARITY squares Archie (quiet) max-channel-delta/pixels-differing per frame: 20/204 18/448 14/188 20/204 18/456 20/196 18/456 16/440
+PARITY squares ME Grants (quiet) max-channel-delta/pixels-differing per frame: 19/456 20/196 14/420 12/456 20/416 19/188 15/196 14/172
+PARITY pulse-dot per frame: 14/44 17/44 19/44 17/44 14/44 10/44 8/36 10/44
+PARITY progress-sweep per frame: 1/8 13/33 15/65 16/68 15/68 15/41 5/10 1/8
+GATE live_layer_vs_render_max_channel_delta=20 → PASS (≤ 32/255: edge anti-aliasing / gradient rounding only)
 COMPARE approved=$HOME/.claude/plans/notch-band-r4-1203/renders size_approved=3600x76 size_ours=3600x76

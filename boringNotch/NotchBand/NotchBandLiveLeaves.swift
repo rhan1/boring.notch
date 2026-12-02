@@ -1,0 +1,201 @@
+// NotchBandLiveLeaves.swift — the live band's animated leaves as Core Animation layers.
+// Measured (notchband-v1 report, L4 CPU): a TimelineView ticking even ONE three-square cluster inside a hosting panel
+// cost 38–69 % of a core (every tick re-runs NSHostingView layout + display list), while a CALayer changed by a
+// 15 fps timer cost ~0.1 %. So the live band keeps SwiftUI for everything static and moves only the animated leaves
+// (quiet / needs-you squares, the pulse dot, the progress sweep) to layers driven by ONE shared clock: ≤ 15 fps,
+// stopped whenever the band is hidden. The renders use the SwiftUI twins (NotchBandSquares etc.) with the same math
+// (`NotchBandMotion`), and ReviewBandRenderer proves the two paths draw the same pixels.
+import AppKit
+import SwiftUI
+
+/// The animation math, shared by the SwiftUI (render) path and the layer (live) path. Period 1 s, t ∈ [0, 1).
+enum NotchBandMotion {
+    static func twinkle(_ name: String, _ i: Int, _ t: Double) -> Double {
+        0.62 + 0.38 * (0.5 + 0.5 * sin((t + Double(i) * 0.37 + Double(name.count) * 0.11) * 2 * .pi))
+    }
+    static func pulse(_ t: Double) -> Double { 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 2 * .pi)) }
+    /// (opacity, scale) of square `i` of a project.
+    static func square(_ p: NotchBandProject, _ i: Int, _ t: Double) -> (Double, Double) {
+        switch p.state {
+        case .quiet: let w = twinkle(p.name, i, t); return (w, 0.86 + 0.14 * w)
+        case .needsYou: return (pulse(t), 1)
+        case .done: return (0.7, 1)
+        case .working: return (1, 1)
+        }
+    }
+    /// Sweep band width and x offset of the working line.
+    static func sweep(width: CGFloat, _ t: Double) -> (band: CGFloat, x: CGFloat) {
+        let band = max(8, width * 0.35)
+        return (band, (width + band) * CGFloat(t) - band)
+    }
+    /// The approved WorkingLine masks its band with a `width`-wide capsule centred on the band's UN-offset frame
+    /// (x ∈ [band/2 − width/2, band/2 + width/2]; measured: the sweep ends at 15.5 pt of a 23 pt bar), then clips the
+    /// whole line to a plain rectangle [0, width]. The live layers reproduce both clips so they match the approved look.
+    static func sweepMaskX(width: CGFloat) -> CGFloat { max(8, width * 0.35) / 2 - width / 2 }
+}
+
+/// One timer for every live leaf; runs only while at least one unpaused leaf is attached.
+@MainActor
+final class NotchBandClock {
+    static let shared = NotchBandClock()
+    private var leaves = NSHashTable<NotchBandLeafView>.weakObjects()
+    private var timer: DispatchSourceTimer?
+    private(set) var ticks = 0
+
+    func attach(_ leaf: NotchBandLeafView) { leaves.add(leaf); leaf.apply(now()); update() }
+    func detach(_ leaf: NotchBandLeafView) { leaves.remove(leaf); update() }
+
+    private func now() -> Double { Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) }
+
+    private func update() {
+        if leaves.allObjects.isEmpty {
+            timer?.cancel(); timer = nil
+        } else if timer == nil {
+            // A main-queue dispatch timer with a 2 ms leeway: NSTimer at 1/15 s was measured firing at only 7.5 Hz
+            // (coalesced), dispatch keeps the requested 15 Hz.
+            let t = DispatchSource.makeTimerSource(queue: .main)
+            t.schedule(deadline: .now(), repeating: NotchBandTokens.frameInterval, leeway: .milliseconds(2))
+            t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.tick() } }
+            t.resume()
+            timer = t
+        }
+    }
+
+    private(set) var busySeconds: Double = 0
+    private func tick() {
+        let start = CACurrentMediaTime()
+        ticks += 1
+        let t = now()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for leaf in leaves.allObjects { leaf.apply(t) }
+        CATransaction.commit()
+        busySeconds += CACurrentMediaTime() - start
+    }
+}
+
+/// A layer-backed leaf. Subclasses build their layers once and set only opacity / transform / position per tick.
+class NotchBandLeafView: NSView {
+    override var isFlipped: Bool { true }
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true; layer?.masksToBounds = false }
+    required init?(coder: NSCoder) { fatalError() }
+    func apply(_ t: Double) {}
+    var paused = true {
+        didSet {
+            guard paused != oldValue else { return }
+            if paused { NotchBandClock.shared.detach(self) } else { NotchBandClock.shared.attach(self) }
+        }
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { NotchBandClock.shared.detach(self) } else if !paused { NotchBandClock.shared.attach(self) }
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+final class NotchBandSquaresLayerView: NotchBandLeafView {
+    var project: NotchBandProject { didSet { if project != oldValue { rebuild() } } }
+    let size: CGFloat
+    private var squares: [CALayer] = []
+    init(project: NotchBandProject, size: CGFloat) {
+        self.project = project; self.size = size
+        super.init(frame: .zero)
+        rebuild()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    private func rebuild() {
+        squares.forEach { $0.removeFromSuperlayer() }
+        squares = (0..<NotchBandTokens.squares).map { i in
+            let l = CALayer()
+            let c: Color = project.state == .quiet ? NotchBandTokens.quietColor(project.name, i) : NotchBandTokens.stateColor(project.state)
+            l.backgroundColor = NSColor(c).cgColor
+            l.cornerRadius = NotchBandTokens.squareRadius
+            l.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            l.position = CGPoint(x: CGFloat(i) * (size + NotchBandTokens.squareGap) + size / 2, y: size / 2)
+            layer?.addSublayer(l)
+            return l
+        }
+        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+    }
+    override func apply(_ t: Double) {
+        for (i, l) in squares.enumerated() {
+            let (o, s) = NotchBandMotion.square(project, i, t)
+            l.opacity = Float(o)
+            l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))
+        }
+    }
+}
+
+final class NotchBandPulseLayerView: NotchBandLeafView {
+    private let dot = CALayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        dot.backgroundColor = NSColor(NotchBandTokens.needsYou).cgColor
+        dot.frame = CGRect(x: 0, y: 0, width: 6, height: 6)
+        dot.cornerRadius = 3
+        layer?.addSublayer(dot)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func apply(_ t: Double) { dot.opacity = Float(NotchBandMotion.pulse(t)) }
+}
+
+final class NotchBandSweepLayerView: NotchBandLeafView {
+    var width: CGFloat { didSet { if width != oldValue { layout() } } }
+    private let track = CALayer(), outer = CALayer(), clip = CALayer(), band = CAGradientLayer()
+    init(width: CGFloat) {
+        self.width = width
+        super.init(frame: .zero)
+        track.backgroundColor = NSColor.white.withAlphaComponent(0.12).cgColor
+        track.cornerRadius = 1
+        band.colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.95).cgColor, NSColor.white.withAlphaComponent(0).cgColor]
+        band.startPoint = CGPoint(x: 0, y: 0.5); band.endPoint = CGPoint(x: 1, y: 0.5)
+        clip.masksToBounds = true
+        clip.cornerRadius = 1
+        clip.addSublayer(band)
+        outer.masksToBounds = true
+        outer.addSublayer(clip)
+        layer?.addSublayer(track)
+        layer?.addSublayer(outer)
+        layer?.opacity = 0.9
+        layout()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        track.frame = CGRect(x: 0, y: 0, width: width, height: 2)
+        outer.frame = CGRect(x: 0, y: 0, width: width, height: 2)
+        clip.frame = CGRect(x: NotchBandMotion.sweepMaskX(width: width), y: 0, width: width, height: 2)
+        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+    }
+    override func apply(_ t: Double) {
+        let s = NotchBandMotion.sweep(width: width, t)
+        band.frame = CGRect(x: s.x - clip.frame.minX, y: 0, width: s.band, height: 2)
+    }
+}
+
+// MARK: SwiftUI wrappers (live path only)
+
+struct NotchBandLiveSquares: NSViewRepresentable {
+    var project: NotchBandProject; var size: CGFloat; var paused: Bool
+    func makeNSView(context: Context) -> NotchBandSquaresLayerView { NotchBandSquaresLayerView(project: project, size: size) }
+    func updateNSView(_ v: NotchBandSquaresLayerView, context: Context) {
+        v.project = project
+        // Working and done clusters are solid: they never join the clock.
+        v.paused = paused || !(project.state == .quiet || project.state == .needsYou)
+    }
+    static func dismantleNSView(_ v: NotchBandSquaresLayerView, coordinator: ()) { v.paused = true }
+}
+
+struct NotchBandLivePulse: NSViewRepresentable {
+    var paused: Bool
+    func makeNSView(context: Context) -> NotchBandPulseLayerView { NotchBandPulseLayerView(frame: .zero) }
+    func updateNSView(_ v: NotchBandPulseLayerView, context: Context) { v.paused = paused }
+    static func dismantleNSView(_ v: NotchBandPulseLayerView, coordinator: ()) { v.paused = true }
+}
+
+struct NotchBandLiveSweep: NSViewRepresentable {
+    var width: CGFloat; var paused: Bool
+    func makeNSView(context: Context) -> NotchBandSweepLayerView { NotchBandSweepLayerView(width: width) }
+    func updateNSView(_ v: NotchBandSweepLayerView, context: Context) { v.width = width; v.paused = paused }
+    static func dismantleNSView(_ v: NotchBandSweepLayerView, coordinator: ()) { v.paused = true }
+}

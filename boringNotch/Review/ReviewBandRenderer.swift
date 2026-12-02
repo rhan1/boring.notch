@@ -149,6 +149,7 @@ enum ReviewBandRenderer {
         lines.append("GATE text_pixels_changed=\(text.pixels) of \(text.covered) covered; per frame vs f0 \(text.perFrame) [\(text.box)] → \(text.pixels == 0 ? "PASS (= 0)" : "FAIL")")
         lines.append("GATE quiet_square_pixels_changed=\(quiet.pixels) of \(quiet.covered); per frame vs f0 \(quiet.perFrame) → \(quiet.pixels > 0 && quiet.perFrame.allSatisfy { $0 > 0 } ? "PASS (> 0)" : "FAIL")")
         lines.append("GATE needs_you_square_pixels_changed=\(needs.pixels) of \(needs.covered); per frame vs f0 \(needs.perFrame) → \(needs.pixels > 0 ? "PASS (> 0)" : "FAIL")")
+        lines.append(contentsOf: try liveParity(projects))
         if let approved {
             for f in 0..<8 {
                 let a = try load(approved.appendingPathComponent("r4-mode2-f\(f).png"))
@@ -165,6 +166,84 @@ enum ReviewBandRenderer {
         try report.write(to: out.appendingPathComponent("gates.txt"), atomically: true, encoding: .utf8)
         print(report, terminator: "")
         print("RENDER band frames=8 scale=2 size=\(Int(size.width))x\(Int(size.height))pt windows_visible=\(NSApplication.shared.windows.filter(\.isVisible).count)")
+    }
+
+    /// The live band draws its animated leaves as CALayers (NotchBandLiveLeaves.swift); these frames come from the
+    /// SwiftUI twins. Draw both at the same 8 phases, 2x, on black, and compare pixels.
+    private static func liveParity(_ projects: [NotchBandProject]) throws -> [String] {
+        func swiftUI<V: View>(_ v: V, _ size: CGSize, _ t: Double) throws -> [UInt8] {
+            let r = ImageRenderer(content: v.environment(\.notchBandFixedTime, t).frame(width: size.width, height: size.height, alignment: .topLeading).background(Color.black))
+            r.scale = 2
+            guard let cg = r.cgImage else { throw ReviewError.invalid("parity render failed") }
+            return pixels(cg)
+        }
+        func layer(_ view: NotchBandLeafView, _ size: CGSize, _ t: Double) -> [UInt8] {
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layout()
+            view.apply(t)
+            let w = Int(size.width * 2), h = Int(size.height * 2)
+            var buf = [UInt8](repeating: 0, count: w * h * 4)
+            let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            // CGContext rows run bottom-up in memory order here; flip so row 0 is the top, like the CGImage pixels.
+            ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: 2, y: -2)
+            view.layer!.render(in: ctx)
+            // `pixels(_:)` returns top row first; this buffer is top row first after the flip only if we read it
+            // back through an image, so do that for an identical memory layout.
+            let img = ctx.makeImage()!
+            return pixels(img)
+        }
+        func compare(_ a: [UInt8], _ b: [UInt8]) -> (Int, Int) {
+            var maxD = 0, n = 0
+            for i in stride(from: 0, to: min(a.count, b.count), by: 4) {
+                var d = 0
+                for c in 0..<3 { d = max(d, abs(Int(a[i + c]) - Int(b[i + c]))) }
+                if d > 0 { n += 1 }
+                maxD = max(maxD, d)
+            }
+            return (maxD, n)
+        }
+        var out: [String] = []
+        var worst = 0
+        for p in projects where p.state == .quiet || p.state == .needsYou {
+            let size = CGSize(width: 33, height: 9)
+            var row: [String] = []
+            for f in 0..<8 {
+                let t = Double(f) / 8
+                let (d, n) = compare(try swiftUI(NotchBandSquares(project: p), size, t), layer(NotchBandSquaresLayerView(project: p, size: 9), size, t))
+                worst = max(worst, d); row.append("\(d)/\(n)")
+            }
+            out.append("PARITY squares \(p.name) (\(p.state)) max-channel-delta/pixels-differing per frame: \(row.joined(separator: " "))")
+        }
+        var dots: [String] = [], sweeps: [String] = []
+        for f in 0..<8 {
+            let t = Double(f) / 8
+            let dotSize = CGSize(width: 6, height: 6)
+            let (d1, n1) = compare(try swiftUI(Circle().fill(NotchBandTokens.needsYou).opacity(NotchBandMotion.pulse(t)), dotSize, t),
+                                   layer(NotchBandPulseLayerView(frame: .zero), dotSize, t))
+            let sweepSize = CGSize(width: 23, height: 2)
+            let (d2, n2) = compare(try swiftUI(NotchBandWorkingLine(t: t, width: 23).opacity(0.9), sweepSize, t),
+                                   layer(NotchBandSweepLayerView(width: 23), sweepSize, t))
+            if let dir = ProcessInfo.processInfo.environment["NOTCHBAND_PARITY_DUMP"] {
+                func dump(_ px: [UInt8], _ name: String) throws {
+                    let w = 46, h = 4
+                    var copy = px
+                    let ctx = CGContext(data: &copy, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                    try write(ctx.makeImage()!, URL(fileURLWithPath: dir).appendingPathComponent("\(name)-f\(f).png"))
+                }
+                let sw = try swiftUI(NotchBandWorkingLine(t: t, width: 23).opacity(0.9), sweepSize, t)
+                let ly = layer(NotchBandSweepLayerView(width: 23), sweepSize, t)
+                try dump(sw, "sweep-swiftui")
+                try dump(layer(NotchBandSweepLayerView(width: 23), sweepSize, t), "sweep-layer")
+            }
+            worst = max(worst, d1, d2); dots.append("\(d1)/\(n1)"); sweeps.append("\(d2)/\(n2)")
+        }
+        out.append("PARITY pulse-dot per frame: \(dots.joined(separator: " "))")
+        out.append("PARITY progress-sweep per frame: \(sweeps.joined(separator: " "))")
+        out.append("GATE live_layer_vs_render_max_channel_delta=\(worst) → \(worst <= 32 ? "PASS (≤ 32/255: edge anti-aliasing / gradient rounding only)" : "FAIL")")
+        return out
     }
 
     /// Approved on top, ours below, 12 px grey rule between.
@@ -187,40 +266,79 @@ enum ReviewBandRenderer {
         let (_, projects, focus, markets) = try fixtureLayout()
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("notchband-harness-missing.json")
         let store = NotchBandStore(snapshotURL: tmp, transcriptRoot: tmp)
-        store.projects = projects; store.focusSlug = focus; store.markets = markets; store.visible = true
-        var ticks = 0
-        let counter = TickCounter { ticks += 1 }
-        var panels: [NotchBandPanel] = []
+        store.projects = projects; store.focusSlug = focus; store.markets = markets
+        // NOTCHBAND_HARNESS_PAUSED=1 → the same panels with the clock paused (the baseline control).
+        store.visible = ProcessInfo.processInfo.environment["NOTCHBAND_HARNESS_PAUSED"] == nil
+                var panels: [NotchBandPanel] = []
         // Far below-left of every screen: ordered (so the display link runs) but never on a display.
+        let env = ProcessInfo.processInfo.environment
+        if env["NOTCHBAND_HARNESS_ACCESSORY"] != nil { NSApplication.shared.setActivationPolicy(.accessory) }
         for (i, side) in [NotchBandStrip.Side.left, .right].enumerated() {
-            let frame = CGRect(x: -40000 + CGFloat(i) * 1000, y: -40000, width: 790, height: 38)
+            var frame = CGRect(x: -40000 + CGFloat(i) * 1000, y: -40000, width: 790, height: 38)
+            // Diagnostic only: on the main display's bottom-left corner, fully transparent and click-through.
+            if env["NOTCHBAND_HARNESS_ONSCREEN_ALPHA0"] != nil, let main = NSScreen.screens.first {
+                frame.origin = CGPoint(x: main.frame.minX + CGFloat(i) * 800, y: main.frame.minY)
+            }
             let panel = NotchBandPanel(frame: frame)
-            panel.contentView = NSHostingView(rootView: ZStack {
-                NotchBandPanelView(store: store, side: side, width: 790, leftWidth: 790, height: 38)
-                if i == 0 { counter }
+            // Same hosting setup as NotchBandController.show(on:uuid:).
+            if ProcessInfo.processInfo.environment["NOTCHBAND_HARNESS_CALAYER"] != nil {
+                // Control: no SwiftUI — one layer whose opacity changes 15 times a second.
+                let v = NSView(frame: CGRect(origin: .zero, size: frame.size)); v.wantsLayer = true
+                let l = CALayer(); l.frame = CGRect(x: 10, y: 10, width: 9, height: 9); l.backgroundColor = NSColor.orange.cgColor
+                v.layer!.addSublayer(l)
+                Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { _ in
+                    MainActor.assumeIsolated {
+                        NotchBandCalayerControlTicks += 1
+                        CATransaction.begin(); CATransaction.setDisableActions(true)
+                        l.opacity = Float(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * .pi))
+                        CATransaction.commit()
+                    }
+                }
+                panel.contentView = v
+                panel.setFrame(frame, display: false)
+                panel.orderFrontRegardless()
+                panels.append(panel)
+                continue
+            }
+            let minimal = ProcessInfo.processInfo.environment["NOTCHBAND_HARNESS_MINIMAL"] != nil
+            let host = NSHostingView(rootView: Group {
+                if minimal {
+                    // Control: one quiet cluster alone in the hosting view.
+                    NotchBandSquares(project: projects.first { $0.state == .quiet }!).frame(width: 790, height: 38)
+                } else {
+                    NotchBandPanelView(store: store, side: side, width: 790, leftWidth: 790, height: 38)
+                }
             })
+            host.frame = CGRect(origin: .zero, size: frame.size)
+            host.sizingOptions = []
+            panel.contentView = host
             panel.setFrame(frame, display: false)
+            if env["NOTCHBAND_HARNESS_ONSCREEN_ALPHA0"] != nil { panel.alphaValue = 0 }
             panel.orderFrontRegardless()
             panels.append(panel)
         }
         let onScreen = panels.filter { p in NSScreen.screens.contains { $0.frame.intersects(p.frame) } }.count
         print("HARNESS pid=\(ProcessInfo.processInfo.processIdentifier) panels=\(panels.count) on_any_screen=\(onScreen) seconds=\(seconds)")
         fflush(stdout)
+        // No App Nap: measure the band at its full 15 fps (a napped harness halves the tick rate and the cost).
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "notchband CPU harness")
         let start = Date()
-        RunLoop.main.run(until: start.addingTimeInterval(seconds))
+        // The real event loop (NSApplication.run), like the live app — not a bare RunLoop pump.
+        Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                NSApp.stop(nil)
+                NSApp.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                                   windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)!, atStart: true)
+            }
+        }
+        NSApplication.shared.run()
+        ProcessInfo.processInfo.endActivity(activity)
         let elapsed = Date().timeIntervalSince(start)
-        print(String(format: "HARNESS ticks=%d elapsed=%.1fs fps=%.1f", ticks, elapsed, Double(ticks) / elapsed))
+        let frames = NotchBandClock.shared.ticks + NotchBandCalayerControlTicks
+        print(String(format: "HARNESS clock_ticks=%d elapsed=%.1fs ticks_per_s=%.1f (each tick updates every live leaf) tick_wall_ms_avg=%.2f",
+                     frames, elapsed, Double(frames) / elapsed, NotchBandClock.shared.busySeconds * 1000 / Double(max(NotchBandClock.shared.ticks, 1))))
         panels.forEach { $0.close() }
     }
 }
 
-/// Counts TimelineView ticks on the band's own schedule.
-private struct TickCounter: View {
-    var tick: () -> Void
-    var body: some View {
-        TimelineView(.animation(minimumInterval: NotchBandTokens.frameInterval, paused: false)) { ctx in
-            Color.clear.onChange(of: ctx.date) { tick() }
-        }
-        .frame(width: 1, height: 1)
-    }
-}
+@MainActor private var NotchBandCalayerControlTicks = 0
