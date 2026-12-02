@@ -225,7 +225,8 @@ final class NotchBandController {
         //    seen live 12-03) — means the app uses that space: no band. System chrome (the menu bar's own backing,
         //    the Dock, status items) does not count, nor do narrow windows (menu extras).
         let strip = CGRect(x: f.minX, y: topCG, width: f.width, height: screen.safeAreaInsets.top)
-        let system: Set<String> = ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight"]
+        let system: Set<String> = ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight",
+                                   "Screenshot", "screencaptureui"]
         for w in list {
             // Full-screen apps keep their title bar as an INVISIBLE window in the strip (Warp: layer 26, alpha 0) and
             // only fade it in when you reveal it; only a visible one occupies the strip.
@@ -233,6 +234,10 @@ final class NotchBandController {
                   ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0.05,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = b["X"], let y = b["Y"], let wd = b["Width"], let ht = b["Height"] else { continue }
+            // Only a bar-shaped window counts (an app's title bar sits IN the strip, ~39 pt tall). A full-screen overlay —
+            // e.g. the macOS Screenshot tool's leftover window (layer 24, 1800 × 1169, seen live 12-03) — is not an app
+            // drawing in the strip; full-size app windows are judged by rule 2 below.
+            guard ht <= screen.safeAreaInsets.top * 3 else { continue }
             let r = CGRect(x: x, y: y, width: wd, height: ht).intersection(strip)
             if !r.isNull, r.width >= strip.width * 0.4, r.height >= 4 { return false }
         }
