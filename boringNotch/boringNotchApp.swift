@@ -293,6 +293,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FaceIDModel.shared.start()
+        NotchBandController.shared.start()
 
         NotificationCenter.default.addObserver(
             self,

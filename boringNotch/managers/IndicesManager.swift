@@ -49,8 +49,17 @@ final class IndicesManager: ObservableObject {
         } else { quotes = IndexQuote.empty }
     }
 
-    func startTimer() {
-        guard !fixture, !isOpen else { return }
+    /// Who wants fresh quotes: the deck while it is open, the full-screen band while it is visible.
+    /// One fetcher; it runs while at least one client holds it.
+    private var clients: Set<String> = []
+
+    func startTimer() { acquire("deck") }
+    func stopTimer() { release("deck") }
+
+    func acquire(_ client: String) {
+        guard !fixture else { return }
+        clients.insert(client)
+        guard !isOpen else { return }
         isOpen = true
         refreshIfStale()
         timer = Timer.scheduledTimer(withTimeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
@@ -58,7 +67,9 @@ final class IndicesManager: ObservableObject {
         }
     }
 
-    func stopTimer() {
+    func release(_ client: String) {
+        clients.remove(client)
+        guard clients.isEmpty else { return }
         isOpen = false
         generation += 1
         timer?.invalidate()
@@ -69,7 +80,7 @@ final class IndicesManager: ObservableObject {
 
     func refreshIfStale() {
         guard isOpen, !fixture, refresh == nil else { return }
-        let stale = quotes.indices.filter { Date().timeIntervalSince(quotes[$0].fetchedAt ?? .distantPast) >= Self.refreshInterval }
+        let stale = quotes.indices.filter { Date().timeIntervalSince(quotes[$0].fetchedAt ?? .distantPast) >= Self.refreshInterval - 15 }
         guard !stale.isEmpty else { return }
         let generation = self.generation
         refresh = Task { [weak self] in

@@ -15,6 +15,8 @@ final class FullscreenMediaDetector: ObservableObject {
     static let shared = FullscreenMediaDetector()
     
     @Published var fullscreenStatus: [String: Bool] = [:]
+    /// Screens whose current Space is full screen, before the hide-notch filter (read by the full-screen band).
+    @Published private(set) var fullscreenScreens: Set<String> = []
     
     private var monitorTask: Task<Void, Never>?
     
@@ -52,6 +54,8 @@ final class FullscreenMediaDetector: ObservableObject {
         }
         
         self.fullscreenStatus = newStatus
+        let screens = Set(spaces.compactMap(\.screenUUID))
+        if screens != fullscreenScreens { fullscreenScreens = screens }
     }
 }
 

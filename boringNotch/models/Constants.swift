@@ -109,6 +109,8 @@ extension Defaults.Keys {
     static let archieNotch = Key<Bool>("archieNotch", default: true)
     static let archiePolishV65 = Key<Bool>("archiePolishV65", default: false)
     static let showIndices = Key<Bool>("showIndices", default: true)
+    /// The full-screen band beside the notch (notchband-v1).
+    static let notchBandEnabled = Key<Bool>("notchBandEnabled", default: true)
     static let indicesCache = Key<String>("indicesCache", default: "")
     static let showCalendar = Key<Bool>("showCalendar", default: false)
     static let hideCompletedReminders = Key<Bool>("hideCompletedReminders", default: true)

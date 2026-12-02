@@ -193,6 +193,7 @@ struct GeneralSettings: View {
                             name: Notification.Name.automaticallySwitchDisplayChanged, object: nil)
                     }
                     .disabled(showOnAllDisplays)
+                Defaults.Toggle("Full-screen band", key: .notchBandEnabled)
             } header: {
                 Text("System features")
             }

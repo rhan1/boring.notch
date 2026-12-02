@@ -1,0 +1,278 @@
+// NotchBandViews.swift — the full-screen band, ported from the approved round-4 option-2 render
+// (~/.claude/plans/notch-band-1203/tools/round3.swift `OptFocus` / `ProjDots` mode 2 / `ProjChip` / `MiniProgress` /
+// `MiniMarkets`, and tools/shared.swift `T` / `WorkingLine` / `Spark` / `Band`). Fonts, sizes, spacings and colours
+// are kept exactly; the one approved change is the user's round-4 note: every project shows a fixed cluster of three squares.
+import AppKit
+import SwiftUI
+
+/// Archie's tokens copied by value (ArchieMac/UI/DesignTokens.swift, PeekTokens.swift), named.
+enum NotchBandTokens {
+    static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
+        Color(.sRGB, red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255, opacity: a)
+    }
+    // State colours (DesignTokens): working, waiting-for-you (pink), done.
+    static let working = hex(0xff7a18)
+    static let needsYou = hex(0xff2d95)
+    static let done = hex(0x2bff88)
+    // Peek text colours (PeekTokens).
+    static let header = hex(0xf2edff)
+    static let muted = hex(0x8f86c9)
+    static let task = hex(0xe6e0f7)
+    static let track = Color.white.opacity(0.12)
+    /// Quiet squares never use the three state colours: Archie's yellow, blue, violet swarm slots + listen-teal,
+    /// speak-violet, think-cyan.
+    static let quietPalette: [Color] = [hex(0xffd12e), hex(0x2b6bff), hex(0x14ffd6), hex(0x6b5bff), hex(0x12d7ff), hex(0x3b2fb8)]
+    // Markets (IndicesCardsView).
+    static let marketUp = hex(0x30d158)
+    static let marketDown = hex(0xff453a)
+    static let marketName = hex(0x9a9aa0)
+    // Fonts (peek): name, detail, task.
+    static let nameFont = Font.system(size: 11.5, weight: .bold, design: .monospaced)
+    static let smallFont = Font.system(size: 10, design: .monospaced)
+    static let labelFont = Font.system(size: 11.5, weight: .regular)
+    static let marketFont = Font.system(size: 10.5, weight: .semibold)
+    // AppKit twins for measuring the left strip.
+    static let smallNS = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+    static let nameNS = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .bold)
+    static let labelNS = NSFont.systemFont(ofSize: 11.5, weight: .regular)
+    // Geometry.
+    static let squares = 3
+    static let square: CGFloat = 9
+    static let focusSquare: CGFloat = 10
+    static let squareGap: CGFloat = 3
+    static let squareRadius: CGFloat = 2
+    static let stripPadding: CGFloat = 14
+    static let bandHeight: CGFloat = 38
+    static let chipTaskMax: CGFloat = 200
+    static let focusTaskMax: CGFloat = 280
+    /// TimelineView cadence: ≤ 15 fps.
+    static let frameInterval: TimeInterval = 1.0 / 15
+
+    static func quietColor(_ name: String, _ i: Int) -> Color {
+        quietPalette[(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } &+ i * 7) % quietPalette.count]
+    }
+    static func stateColor(_ s: NotchBandState) -> Color {
+        switch s { case .working: working; case .needsYou: needsYou; case .done: done; case .quiet: muted }
+    }
+    static func width(_ s: String, _ font: NSFont) -> CGFloat {
+        ceil((s as NSString).size(withAttributes: [.font: font]).width)
+    }
+    static func pulse(_ t: Double) -> Double { 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 2 * .pi)) }
+}
+
+private typealias K = NotchBandTokens
+
+/// The peek's working line: a hairline track with a white specular band travelling across (PeekWorkingBarLine).
+struct NotchBandWorkingLine: View {
+    var t: Double; var width: CGFloat; var color: Color = .white
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(K.track).frame(width: width, height: 2)
+            let band = max(8, width * 0.35); let x = (width + band) * CGFloat(t) - band
+            Capsule().fill(LinearGradient(colors: [color.opacity(0), color.opacity(0.95), color.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                .frame(width: band, height: 2).offset(x: x)
+                .mask(Capsule().frame(width: width, height: 2).frame(maxWidth: .infinity, alignment: .leading))
+        }.frame(width: width, height: 2, alignment: .leading).clipped()
+    }
+}
+
+/// Sparkline drawn like IndicesCardsView: 1.5 pt line over a 25 % → 0 fill.
+struct NotchBandSpark: View {
+    var series: [Double]; var color: Color
+    var body: some View {
+        GeometryReader { g in
+            let lo = series.min() ?? 0, hi = series.max() ?? 1, span = max(hi - lo, 0.0001)
+            let pts = series.enumerated().map {
+                CGPoint(x: g.size.width * CGFloat($0.offset) / CGFloat(max(series.count - 1, 1)),
+                        y: g.size.height * (1 - CGFloat(($0.element - lo) / span)))
+            }
+            ZStack {
+                Path { p in p.move(to: CGPoint(x: 0, y: g.size.height)); pts.forEach { p.addLine(to: $0) }; p.addLine(to: CGPoint(x: g.size.width, y: g.size.height)); p.closeSubpath() }
+                    .fill(LinearGradient(colors: [color.opacity(0.25), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                Path { p in p.addLines(pts) }.stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+/// Three squares; the whole cluster follows the project's most urgent state (rule 2).
+struct NotchBandSquares: View {
+    var project: NotchBandProject; var t: Double; var size: CGFloat = K.square
+    private func twinkle(_ i: Int) -> Double {
+        0.62 + 0.38 * (0.5 + 0.5 * sin((t + Double(i) * 0.37 + Double(project.name.count) * 0.11) * 2 * .pi))
+    }
+    var body: some View {
+        HStack(spacing: K.squareGap) {
+            ForEach(0..<K.squares, id: \.self) { i in
+                let st = project.state
+                let c: Color = st == .quiet ? K.quietColor(project.name, i) : K.stateColor(st)
+                let o: Double = st == .quiet ? twinkle(i) : st == .needsYou ? K.pulse(t) : st == .done ? 0.7 : 1
+                RoundedRectangle(cornerRadius: K.squareRadius).fill(c.opacity(o)).frame(width: size, height: size)
+                    .scaleEffect(st == .quiet ? 0.86 + 0.14 * twinkle(i) : 1)
+            }
+        }
+    }
+}
+
+/// Progress like the peek header: a thin bar with the header sweep.
+struct NotchBandProgress: View {
+    var done: Int; var total: Int; var t: Double; var w: CGFloat = 46
+    var body: some View {
+        let fill = w * CGFloat(done) / CGFloat(max(total, 1))
+        ZStack(alignment: .leading) {
+            Capsule().fill(K.track).frame(width: w, height: 3)
+            Capsule().fill(K.working.opacity(0.9)).frame(width: fill, height: 3)
+            NotchBandWorkingLine(t: t, width: fill).opacity(0.9)
+        }
+    }
+}
+
+/// The project that needs you: squares · name · task · n/m · pulsing "needs you".
+struct NotchBandChip: View {
+    var project: NotchBandProject; var t: Double
+    var body: some View {
+        HStack(spacing: 6) {
+            NotchBandSquares(project: project, t: t)
+            Text(project.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+            if let task = project.task {
+                Text(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: K.chipTaskMax, alignment: .leading).fixedSize()
+            }
+            if let done = project.done, let total = project.total {
+                Text("\(done)/\(total)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+            }
+            HStack(spacing: 4) {
+                Circle().fill(K.needsYou).frame(width: 6, height: 6).opacity(K.pulse(t))
+                Text("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
+            }
+        }
+        .padding(.horizontal, 7).frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 7).fill(K.needsYou.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(K.needsYou.opacity(0.5), lineWidth: 1))
+    }
+
+    static func width(_ p: NotchBandProject) -> CGFloat {
+        var w: CGFloat = 14 + 33 + 6 + K.width(p.name, K.nameNS)
+        if let task = p.task { w += 6 + min(K.width(task, K.labelNS), K.chipTaskMax) }
+        if let d = p.done, let n = p.total { w += 6 + K.width("\(d)/\(n)", K.smallNS) }
+        return w + 6 + 10 + K.width("needs you", K.nameNS)
+    }
+}
+
+/// One market: short name · 40×14 sparkline · signed % with two decimals. No level, no "bp".
+struct NotchBandMarket: Identifiable, Equatable {
+    var short: String; var change: Double?; var series: [Double]
+    var id: String { short }
+    static let shortNames = ["S&P 500": "S&P", "NASDAQ": "NDQ", "DOW": "DOW"]
+    static func from(_ q: IndexQuote) -> NotchBandMarket {
+        NotchBandMarket(short: shortNames[q.name] ?? q.name, change: q.changePercent, series: q.series)
+    }
+    var label: String {
+        guard let change else { return "—" }
+        return String(format: "%@%.2f%%", change >= 0 ? "+" : "−", abs(change))
+    }
+}
+
+struct NotchBandMarkets: View {
+    var markets: [NotchBandMarket]
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(markets) { m in
+                let c: Color = m.change == nil ? K.marketName : (m.change! >= 0 ? K.marketUp : K.marketDown)
+                HStack(spacing: 5) {
+                    Text(m.short).font(K.marketFont).foregroundStyle(K.marketName).fixedSize()
+                    if m.series.count >= 2 { NotchBandSpark(series: m.series, color: c).frame(width: 40, height: 14) }
+                    Text(m.label).font(K.marketFont).foregroundStyle(c).fixedSize()
+                }
+            }
+        }
+    }
+}
+
+/// LEFT strip (right-aligned toward the notch): "+N" · other projects (farthest first) · the needs-you chip.
+struct NotchBandLeft: View {
+    var layout: NotchBandLayout; var t: Double
+    var body: some View {
+        HStack(spacing: 10) {
+            if layout.overflow > 0 { Text("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+            ForEach(layout.left.reversed()) { p in
+                HStack(spacing: 5) {
+                    NotchBandSquares(project: p, t: t)
+                    Text(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                }
+            }
+            if let chip = layout.chip { NotchBandChip(project: chip, t: t) }
+        }
+    }
+
+    static func itemWidth(_ p: NotchBandProject) -> CGFloat { 33 + 5 + K.width(p.name, K.smallNS) }
+    static func plusWidth(_ n: Int) -> CGFloat { K.width("+\(n)", K.smallNS) }
+}
+
+/// RIGHT strip (left-aligned from the notch): the focused project, then markets at the far right.
+struct NotchBandRight: View {
+    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double
+    var body: some View {
+        HStack(spacing: 10) {
+            if let p = layout.focused {
+                HStack(spacing: 7) {
+                    NotchBandSquares(project: p, t: t, size: K.focusSquare)
+                    Text(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+                    if let d = p.done, let n = p.total {
+                        Text("\(d)/\(n) tasks").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                    }
+                    if let task = p.task {
+                        RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8)
+                        Text(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
+                    }
+                    if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n, t: t) }
+                }
+            }
+            Spacer(minLength: 10)
+            NotchBandMarkets(markets: markets)
+        }
+    }
+}
+
+/// One side of the band, sized to its auxiliary top area.
+struct NotchBandStrip: View {
+    enum Side { case left, right }
+    var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double; var width: CGFloat
+    var body: some View {
+        Group {
+            switch side {
+            case .left: NotchBandLeft(layout: layout, t: t)
+            case .right: NotchBandRight(layout: layout, markets: markets, t: t)
+            }
+        }
+        .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: side == .left ? .trailing : .leading)
+        .padding(.horizontal, K.stripPadding)
+        .frame(width: width, height: K.bandHeight)
+        .clipped()
+    }
+}
+
+/// The whole band (renders only): left strip · notch · right strip, like the approved `Band`.
+struct NotchBandFullView: View {
+    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double
+    var stripWidth: CGFloat = 790; var notchWidth: CGFloat = 220
+    var body: some View {
+        HStack(spacing: 0) {
+            NotchBandStrip(side: .left, layout: layout, markets: markets, t: t, width: stripWidth)
+            UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10).fill(Color.black)
+                .frame(width: notchWidth, height: K.bandHeight)
+            NotchBandStrip(side: .right, layout: layout, markets: markets, t: t, width: stripWidth)
+        }
+        .frame(width: 2 * stripWidth + notchWidth, height: K.bandHeight)
+        .background(Color.black)
+    }
+}
+
+extension NotchBandLayout {
+    /// Layout measured for a real left strip of `stripWidth` points.
+    static func measured(projects: [NotchBandProject], focusSlug: String?, stripWidth: CGFloat) -> NotchBandLayout {
+        make(projects: projects, focusSlug: focusSlug, available: stripWidth - 2 * NotchBandTokens.stripPadding, spacing: 10,
+             widthOf: NotchBandLeft.itemWidth, chipWidth: NotchBandChip.width, plusWidth: NotchBandLeft.plusWidth)
+    }
+}
