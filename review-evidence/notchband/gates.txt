@@ -1,0 +1,7 @@
+FIXTURE projects=usaid:needsYou,antenna:working,env-settings:working,cherryroad:done,archie:quiet,me-grants:quiet focus=antenna
+LAYOUT focused=Antenna chip=USAID left=["Env Settings", "CherryRoad", "Archie", "ME Grants"] overflow=0
+GATE frame_to_frame text=[0, 0, 0, 0, 0, 0, 0, 0] quiet_squares=[1904, 1904, 1896, 1904, 1904, 1912, 1904, 1904] needs_you_squares=[960, 960, 960, 960, 960, 960, 960, 960] → PASS (text all 0, squares all > 0)
+GATE text_pixels_changed=0 of 11638 covered; per frame vs f0 [0, 0, 0, 0, 0, 0, 0] [none max channel delta 0] → PASS (= 0)
+GATE quiet_square_pixels_changed=1920 of 1920; per frame vs f0 [1904, 1904, 1920, 1920, 1920, 1920, 1904] → PASS (> 0)
+GATE needs_you_square_pixels_changed=960 of 960; per frame vs f0 [960, 960, 960, 0, 960, 960, 960] → PASS (> 0)
+COMPARE approved=$HOME/.claude/plans/notch-band-r4-1203/renders size_approved=3600x76 size_ours=3600x76

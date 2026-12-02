@@ -62,6 +62,36 @@ enum NotchBandTokens {
 
 private typealias K = NotchBandTokens
 
+/// Render-only masks for the pixel gates (ReviewBandRenderer); the live band always uses the default (draw all).
+struct NotchBandRenderFilter: Equatable {
+    var text = true
+    var shapes = true
+    /// When set, only squares of these states draw and every other shape is hidden.
+    var squareStates: Set<NotchBandState>?
+    func showsText() -> Double { text ? 1 : 0 }
+    func showsShapes() -> Double { shapes && squareStates == nil ? 1 : 0 }
+    func showsSquares(_ s: NotchBandState) -> Double { shapes && (squareStates?.contains(s) ?? true) ? 1 : 0 }
+}
+
+private struct NotchBandRenderFilterKey: EnvironmentKey { static let defaultValue = NotchBandRenderFilter() }
+extension EnvironmentValues {
+    var notchBandRenderFilter: NotchBandRenderFilter {
+        get { self[NotchBandRenderFilterKey.self] }
+        set { self[NotchBandRenderFilterKey.self] = newValue }
+    }
+}
+
+/// Text that honours the render filter.
+private struct BandText: View {
+    @Environment(\.notchBandRenderFilter) private var filter
+    var text: Text
+    init(_ s: String) { text = Text(s) }
+    var body: some View { text.opacity(filter.showsText()) }
+}
+private extension View {
+    func bandShape(_ f: NotchBandRenderFilter) -> some View { opacity(f.showsShapes()) }
+}
+
 /// The peek's working line: a hairline track with a white specular band travelling across (PeekWorkingBarLine).
 struct NotchBandWorkingLine: View {
     var t: Double; var width: CGFloat; var color: Color = .white
@@ -97,6 +127,7 @@ struct NotchBandSpark: View {
 
 /// Three squares; the whole cluster follows the project's most urgent state (rule 2).
 struct NotchBandSquares: View {
+    @Environment(\.notchBandRenderFilter) private var filter
     var project: NotchBandProject; var t: Double; var size: CGFloat = K.square
     private func twinkle(_ i: Int) -> Double {
         0.62 + 0.38 * (0.5 + 0.5 * sin((t + Double(i) * 0.37 + Double(project.name.count) * 0.11) * 2 * .pi))
@@ -111,11 +142,13 @@ struct NotchBandSquares: View {
                     .scaleEffect(st == .quiet ? 0.86 + 0.14 * twinkle(i) : 1)
             }
         }
+        .opacity(filter.showsSquares(project.state))
     }
 }
 
 /// Progress like the peek header: a thin bar with the header sweep.
 struct NotchBandProgress: View {
+    @Environment(\.notchBandRenderFilter) private var filter
     var done: Int; var total: Int; var t: Double; var w: CGFloat = 46
     var body: some View {
         let fill = w * CGFloat(done) / CGFloat(max(total, 1))
@@ -124,31 +157,33 @@ struct NotchBandProgress: View {
             Capsule().fill(K.working.opacity(0.9)).frame(width: fill, height: 3)
             NotchBandWorkingLine(t: t, width: fill).opacity(0.9)
         }
+        .bandShape(filter)
     }
 }
 
 /// The project that needs you: squares · name · task · n/m · pulsing "needs you".
 struct NotchBandChip: View {
+    @Environment(\.notchBandRenderFilter) private var filter
     var project: NotchBandProject; var t: Double
     var body: some View {
         HStack(spacing: 6) {
             NotchBandSquares(project: project, t: t)
-            Text(project.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+            BandText(project.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
             if let task = project.task {
-                Text(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: K.chipTaskMax, alignment: .leading).fixedSize()
             }
             if let done = project.done, let total = project.total {
-                Text("\(done)/\(total)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                BandText("\(done)/\(total)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
             }
             HStack(spacing: 4) {
-                Circle().fill(K.needsYou).frame(width: 6, height: 6).opacity(K.pulse(t))
-                Text("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
+                Circle().fill(K.needsYou).frame(width: 6, height: 6).opacity(K.pulse(t)).bandShape(filter)
+                BandText("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
             }
         }
         .padding(.horizontal, 7).frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 7).fill(K.needsYou.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(K.needsYou.opacity(0.5), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 7).fill(K.needsYou.opacity(0.10)).bandShape(filter))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(K.needsYou.opacity(0.5), lineWidth: 1).bandShape(filter))
     }
 
     static func width(_ p: NotchBandProject) -> CGFloat {
@@ -174,15 +209,16 @@ struct NotchBandMarket: Identifiable, Equatable {
 }
 
 struct NotchBandMarkets: View {
+    @Environment(\.notchBandRenderFilter) private var filter
     var markets: [NotchBandMarket]
     var body: some View {
         HStack(spacing: 12) {
             ForEach(markets) { m in
                 let c: Color = m.change == nil ? K.marketName : (m.change! >= 0 ? K.marketUp : K.marketDown)
                 HStack(spacing: 5) {
-                    Text(m.short).font(K.marketFont).foregroundStyle(K.marketName).fixedSize()
-                    if m.series.count >= 2 { NotchBandSpark(series: m.series, color: c).frame(width: 40, height: 14) }
-                    Text(m.label).font(K.marketFont).foregroundStyle(c).fixedSize()
+                    BandText(m.short).font(K.marketFont).foregroundStyle(K.marketName).fixedSize()
+                    if m.series.count >= 2 { NotchBandSpark(series: m.series, color: c).frame(width: 40, height: 14).bandShape(filter) }
+                    BandText(m.label).font(K.marketFont).foregroundStyle(c).fixedSize()
                 }
             }
         }
@@ -194,11 +230,11 @@ struct NotchBandLeft: View {
     var layout: NotchBandLayout; var t: Double
     var body: some View {
         HStack(spacing: 10) {
-            if layout.overflow > 0 { Text("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+            if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
             ForEach(layout.left.reversed()) { p in
                 HStack(spacing: 5) {
                     NotchBandSquares(project: p, t: t)
-                    Text(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                    BandText(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
                 }
             }
             if let chip = layout.chip { NotchBandChip(project: chip, t: t) }
@@ -211,19 +247,20 @@ struct NotchBandLeft: View {
 
 /// RIGHT strip (left-aligned from the notch): the focused project, then markets at the far right.
 struct NotchBandRight: View {
+    @Environment(\.notchBandRenderFilter) private var filter
     var layout: NotchBandLayout; var markets: [NotchBandMarket]; var t: Double
     var body: some View {
         HStack(spacing: 10) {
             if let p = layout.focused {
                 HStack(spacing: 7) {
                     NotchBandSquares(project: p, t: t, size: K.focusSquare)
-                    Text(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+                    BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
                     if let d = p.done, let n = p.total {
-                        Text("\(d)/\(n) tasks").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                        BandText("\(d)/\(n) tasks").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
                     }
                     if let task = p.task {
-                        RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8)
-                        Text(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                        RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
+                        BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
                     }
                     if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n, t: t) }

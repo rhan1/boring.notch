@@ -34,6 +34,7 @@ enum ReviewRenderer {
     }
 
     static func run(arguments: [String]) -> Never {
+        if arguments.contains("--band") || arguments.contains("--band-cpu") { ReviewBandRenderer.run(arguments: arguments) }
         if !arguments.contains("--legacy-review") { runBuilt(arguments: arguments) }
         runLegacy(arguments: arguments)
     }
