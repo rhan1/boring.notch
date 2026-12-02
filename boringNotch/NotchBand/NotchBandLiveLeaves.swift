@@ -20,10 +20,16 @@ enum NotchBandMotion {
         case .quiet: let w = twinkle(p.name, i, t); return (w, 0.86 + 0.14 * w)
         case .needsYou: return (pulse(t), 1)
         case .done: return (0.7, 1)
-        // the user 12-03 live: "the antenna project doesn't really seem to be flashing" — working squares now shimmer:
-        // a brightness wave that runs left to right across the three (orange stays orange; only brightness moves).
-        case .working: return (0.55 + 0.45 * (0.5 + 0.5 * sin((t - Double(i) * 0.18) * 2 * .pi)), 1)
+        // Working: full-brightness orange (the dimming shimmer read as brown on black — the user 12-03 review, item 1);
+        // the movement is a white glint that runs across the three squares (`glint`).
+        case .working: return (1, 1)
         }
+    }
+    /// White glint over working square `i`: a soft highlight that crosses the three squares in the first 60 % of
+    /// each second, then rests (like the peek's moving highlight). 0…0.6 opacity.
+    static func glint(_ i: Int, _ t: Double) -> Double {
+        let pos = t / 0.6 * 4 - 0.5                     // −0.5 … 3.5 across the cluster, then off the end
+        return max(0, 1 - abs(pos - Double(i)) / 0.9) * 0.6
     }
     /// The Archie colour strip (idle): every square twinkles on its own phase (opacity 0.45–1, scale 0.8–1).
     static func swarm(_ row: Int, _ col: Int, _ t: Double) -> (Double, Double) {
@@ -110,6 +116,7 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
     var project: NotchBandProject { didSet { if project != oldValue { rebuild() } } }
     let size: CGFloat
     private var squares: [CALayer] = []
+    private var glints: [CALayer] = []
     init(project: NotchBandProject, size: CGFloat) {
         self.project = project; self.size = size
         super.init(frame: .zero)
@@ -118,6 +125,7 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
     required init?(coder: NSCoder) { fatalError() }
     private func rebuild() {
         squares.forEach { $0.removeFromSuperlayer() }
+        glints.forEach { $0.removeFromSuperlayer() }
         squares = (0..<NotchBandTokens.squares).map { i in
             let l = CALayer()
             let c: Color = project.state == .quiet ? NotchBandTokens.quietColor(project.name, i) : NotchBandTokens.stateColor(project.state)
@@ -128,6 +136,16 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
             layer?.addSublayer(l)
             return l
         }
+        glints = (0..<NotchBandTokens.squares).map { i in
+            let g = CALayer()
+            g.backgroundColor = NSColor.white.cgColor
+            g.cornerRadius = NotchBandTokens.squareRadius
+            g.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            g.position = squares[i].position
+            g.opacity = 0
+            layer?.addSublayer(g)
+            return g
+        }
         apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
     }
     override func apply(_ t: Double) {
@@ -135,12 +153,14 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
             let (o, s) = NotchBandMotion.square(project, i, t)
             l.opacity = Float(o)
             l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))
+            glints[i].opacity = project.state == .working ? Float(NotchBandMotion.glint(i, t)) : 0
         }
     }
 }
 
 final class NotchBandPulseLayerView: NotchBandLeafView {
     private let dot = CALayer()
+    var color: Color = NotchBandTokens.needsYou { didSet { dot.backgroundColor = NSColor(color).cgColor } }
     override init(frame: NSRect) {
         super.init(frame: frame)
         dot.backgroundColor = NSColor(NotchBandTokens.needsYou).cgColor
@@ -233,9 +253,9 @@ struct NotchBandLiveSwarm: NSViewRepresentable {
 }
 
 struct NotchBandLivePulse: NSViewRepresentable {
-    var paused: Bool
+    var paused: Bool; var color: Color = NotchBandTokens.needsYou
     func makeNSView(context: Context) -> NotchBandPulseLayerView { NotchBandPulseLayerView(frame: .zero) }
-    func updateNSView(_ v: NotchBandPulseLayerView, context: Context) { v.paused = paused }
+    func updateNSView(_ v: NotchBandPulseLayerView, context: Context) { v.color = color; v.paused = paused }
     static func dismantleNSView(_ v: NotchBandPulseLayerView, coordinator: ()) { v.paused = true }
 }
 

@@ -12,6 +12,9 @@ final class NotchBandStore: ObservableObject {
     @Published var projects: [NotchBandProject] = []
     @Published var focusSlug: String?
     @Published var markets: [NotchBandMarket] = []
+    /// Archie is not writing its snapshot (missing, unreadable or older than 2 min): no project data at all.
+    @Published var archieOff = false
+    @Published var alerts: [NotchBandAlert] = []
     /// Animations run only while true.
     @Published var visible = false
     /// Hidden while the pointer is in the top band (the full-screen menu bar slides down there).
@@ -32,12 +35,18 @@ final class NotchBandStore: ObservableObject {
 
     func reload(now: Date = Date()) {
         let fm = FileManager.default
+        let newAlerts = NotchBandAlerts.load(chainsDir: claudeDir.appendingPathComponent("chains"), now: now)
+        if newAlerts != alerts { alerts = newAlerts }
         guard let data = fm.contents(atPath: snapshotURL.path),
               let snapshot = try? JSONDecoder().decode(NotchBandSnapshot.self, from: data) else {
             if !projects.isEmpty { projects = [] }
+            if !archieOff { archieOff = true }
             return
         }
         let mtime = (try? fm.attributesOfItem(atPath: snapshotURL.path))?[.modificationDate] as? Date
+        let stamp = NotchBandMapping.parseDate(snapshot.generatedAt) ?? mtime ?? .distantPast
+        let off = now.timeIntervalSince(stamp) > NotchBandMapping.staleSnapshotAge
+        if off != archieOff { archieOff = off }
         var result = NotchBandMapping.projects(from: snapshot, fileDate: mtime, now: now)
         // Focus = the project of the session that got the last prompt; the older inference is only the fallback.
         var focus: String?
@@ -90,7 +99,7 @@ struct NotchBandPanelView: View {
 
     var body: some View {
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth)
-        NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width)
+        NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff, alerts: store.alerts)
             .frame(width: width, height: height)
             .environment(\.notchBandPaused, !store.visible || store.menuBarRevealed)
         .opacity(store.menuBarRevealed ? 0 : 1)

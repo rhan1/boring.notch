@@ -14,6 +14,8 @@ enum NotchBandTokens {
     static let working = hex(0xff7a18)
     static let needsYou = hex(0xff2d95)
     static let done = hex(0x2bff88)
+    /// Archie's blocked/error red (DesignTokens.blockedError) for stalled / failed run alerts.
+    static let alertRed = hex(0xff1f4b)
     // Peek text colours (PeekTokens).
     static let header = hex(0xf2edff)
     static let muted = hex(0x8f86c9)
@@ -169,6 +171,7 @@ struct NotchBandSquares: View {
                 let c: Color = st == .quiet ? K.quietColor(project.name, i) : K.stateColor(st)
                 let (o, scale) = NotchBandMotion.square(project, i, t)
                 RoundedRectangle(cornerRadius: K.squareRadius).fill(c.opacity(o)).frame(width: size, height: size)
+                    .overlay(RoundedRectangle(cornerRadius: K.squareRadius).fill(Color.white.opacity(st == .working ? NotchBandMotion.glint(i, t) : 0)))
                     .scaleEffect(scale)
             }
         }
@@ -246,9 +249,10 @@ struct NotchBandMarkets: View {
             ForEach(markets) { m in
                 let c: Color = m.change == nil ? K.marketName : (m.change! >= 0 ? K.marketUp : K.marketDown)
                 HStack(spacing: 5) {
+                    // the user 12-03: name · % · sparkline (the line after the number).
                     BandText(m.short).font(K.marketFont).foregroundStyle(K.marketName).fixedSize()
-                    if m.series.count >= 2 { NotchBandSpark(series: m.series, color: c).frame(width: 40, height: 14).bandShape(filter) }
                     BandText(m.label).font(K.marketFont).foregroundStyle(c).fixedSize()
+                    if m.series.count >= 2 { NotchBandSpark(series: m.series, color: c).frame(width: 40, height: 14).bandShape(filter) }
                 }
             }
         }
@@ -260,9 +264,15 @@ struct NotchBandMarkets: View {
 struct NotchBandLeft: View {
     @Environment(\.notchBandFixedTime) private var fixed
     @Environment(\.notchBandPaused) private var paused
-    var layout: NotchBandLayout
+    var layout: NotchBandLayout; var archieOff = false
     var body: some View {
-        if layout.idle {
+        if archieOff {
+            // Archie is not running: say so instead of the "all quiet" colour strip (the user 12-03 review, item 3).
+            HStack(spacing: 6) {
+                Circle().stroke(K.muted, lineWidth: 1).frame(width: 7, height: 7)
+                BandText("Archie off").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+            }
+        } else if layout.idle {
             Group {
                 if let fixed { NotchBandSwarm(t: fixed) }
                 else { NotchBandLiveSwarm(rows: K.swarmRows, cols: K.swarmCols, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
@@ -275,7 +285,8 @@ struct NotchBandLeft: View {
                 ForEach(layout.left) { p in
                     HStack(spacing: 5) {
                         NotchBandSquares(project: p)
-                        BandText(p.name).font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+                        // Working names a step brighter than quiet ones (the user 12-03 review, item 2).
+                        BandText(p.name).font(K.smallFont).foregroundStyle(p.state == .working ? K.task : K.muted).fixedSize()
                     }
                 }
                 if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
@@ -300,11 +311,17 @@ struct NotchBandFocused: View {
                 BandText("\(d)/\(n)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
             }
             if let task = p.task {
-                RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
-                BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
+                if p.taskIsDone {
+                    // No task open: the last finished one, dimmed, with a check (the user 12-03 review, item 4).
+                    BandText("✓ " + task).font(K.labelFont).foregroundStyle(K.muted).lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
+                } else {
+                    RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
+                    BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
+                }
             }
-            if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n) }
+            if let d = p.done, let n = p.total, !p.taskIsDone { NotchBandProgress(done: d, total: n) }
         }
     }
     static func width(_ p: NotchBandProject) -> CGFloat {
@@ -317,12 +334,41 @@ struct NotchBandFocused: View {
 
 /// RIGHT strip: markets at the far right (the user 12-03 live: the current project moved to the left).
 struct NotchBandRight: View {
-    var layout: NotchBandLayout; var markets: [NotchBandMarket]
+    var layout: NotchBandLayout; var markets: [NotchBandMarket]; var alerts: [NotchBandAlert] = []
     var body: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 10)
+            ForEach(alerts) { NotchBandAlertPill(alert: $0) }
+            if !alerts.isEmpty { Spacer().frame(width: 8) }
             NotchBandMarkets(markets: markets).padding(.trailing, K.rightEdgeClearance)
         }
+    }
+}
+
+/// A run alert from chain-guard (the user 12-03 review, item 6): green "done", red "stalled" / "failed" (red pulses).
+struct NotchBandAlertPill: View {
+    @Environment(\.notchBandRenderFilter) private var filter
+    @Environment(\.notchBandFixedTime) private var fixed
+    @Environment(\.notchBandPaused) private var paused
+    var alert: NotchBandAlert
+    var body: some View {
+        let problem = alert.kind != .done
+        let c: Color = problem ? K.alertRed : K.done
+        HStack(spacing: 5) {
+            if problem {
+                Group {
+                    if let fixed { Circle().fill(c).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused, color: c) }
+                }.frame(width: 6, height: 6).bandShape(filter)
+            } else {
+                BandText("✓").font(K.nameFont).foregroundStyle(c).fixedSize()
+            }
+            BandText(alert.name).font(K.smallFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.middle)
+                .frame(maxWidth: 160, alignment: .leading).fixedSize()
+            BandText(alert.kind == .done ? "done" : alert.kind == .stalled ? "stalled" : "failed").font(K.nameFont).foregroundStyle(c).fixedSize()
+        }
+        .padding(.horizontal, 7).frame(height: 22)
+        .background(RoundedRectangle(cornerRadius: 6).fill(c.opacity(0.10)).bandShape(filter))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(c.opacity(0.45), lineWidth: 1).bandShape(filter))
     }
 }
 
@@ -348,11 +394,12 @@ struct NotchBandSwarm: View {
 struct NotchBandStrip: View {
     enum Side { case left, right }
     var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
+    var archieOff = false; var alerts: [NotchBandAlert] = []
     var body: some View {
         Group {
             switch side {
-            case .left: NotchBandLeft(layout: layout)
-            case .right: NotchBandRight(layout: layout, markets: markets)
+            case .left: NotchBandLeft(layout: layout, archieOff: archieOff)
+            case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts)
             }
         }
         .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: .leading)

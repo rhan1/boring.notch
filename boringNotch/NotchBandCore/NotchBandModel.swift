@@ -38,6 +38,8 @@ struct NotchBandProject: Equatable, Identifiable, Sendable {
     var total: Int?
     var lastActive: Date
     var sessions: [String]
+    /// The task shown is the last FINISHED one (no task open): drawn dimmed (the user 12-03 review, item 4).
+    var taskIsDone: Bool = false
     var id: String { slug }
 }
 
@@ -268,19 +270,25 @@ enum NotchBandPromptFocus {
     }
 
     /// The session's native task list (`tasks/<session>/*.json`): done / total and the task in progress.
-    static func taskList(session: String, claudeDir: URL) -> (done: Int, total: Int, current: String?)? {
+    static func taskList(session: String, claudeDir: URL) -> (done: Int, total: Int, current: String?, lastDone: String?)? {
         let dir = claudeDir.appendingPathComponent("tasks/\(session)")
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
         var done = 0, total = 0; var current: String?
+        var lastDone: (Date, String)?
         for f in files {
             guard let d = FileManager.default.contents(atPath: f.path), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
             let status = o["status"] as? String ?? ""
             if status == "deleted" { continue }
             total += 1
-            if status == "completed" { done += 1 }
+            if status == "completed" {
+                done += 1
+                let m = ((try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date) ?? .distantPast
+                let name = (o["subject"] as? String) ?? ""
+                if !name.isEmpty, lastDone == nil || m > lastDone!.0 { lastDone = (m, name) }
+            }
             if status == "in_progress", current == nil { current = (o["activeForm"] as? String) ?? (o["subject"] as? String) }
         }
-        return total == 0 ? nil : (done, total, current)
+        return total == 0 ? nil : (done, total, current, lastDone?.1)
     }
 
     /// Focus slug + (when that project is not on the snapshot) a project row built from the session itself.
@@ -294,7 +302,47 @@ enum NotchBandPromptFocus {
         let tasks = taskList(session: session, claudeDir: claudeDir)
         let busy = (transcriptDate(session).map { now.timeIntervalSince($0) < 90 } ?? false) || now.timeIntervalSince(at) < 90
         return (slug, NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: busy ? .working : .quiet,
-                                       task: tasks?.current, done: tasks?.done, total: tasks?.total, lastActive: at, sessions: [session]))
+                                       task: tasks?.current ?? tasks?.lastDone, done: tasks?.done, total: tasks?.total, lastActive: at,
+                                       sessions: [session], taskIsDone: tasks?.current == nil && tasks?.lastDone != nil))
+    }
+}
+
+// MARK: - Run alerts (the user 12-03 review, item 6)
+
+/// chain-guard keeps one `~/.claude/chains/<name>.json` per watched job (`state`: running | stalled | done | failed,
+/// `updated` epoch seconds). A finished job shows a green pill for `doneWindow`; a stalled or failed one shows a red
+/// pill for as long as it stays that way (until someone resumes or acks it).
+struct NotchBandAlert: Equatable, Identifiable, Sendable {
+    enum Kind: Sendable { case done, stalled, failed }
+    var name: String; var kind: Kind; var at: Date
+    var id: String { name }
+}
+
+enum NotchBandAlerts {
+    static let doneWindow: TimeInterval = 10 * 60
+    static let maxShown = 2
+
+    static func load(chainsDir: URL, now: Date) -> [NotchBandAlert] {
+        let fm = FileManager.default
+        var out: [NotchBandAlert] = []
+        for f in (try? fm.contentsOfDirectory(at: chainsDir, includingPropertiesForKeys: nil)) ?? [] where f.pathExtension == "json" {
+            guard let d = fm.contents(atPath: f.path), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let state = o["state"] as? String else { continue }
+            let name = (o["name"] as? String) ?? f.deletingPathExtension().lastPathComponent
+            let at = Date(timeIntervalSince1970: (o["done_at"] as? Double) ?? (o["updated"] as? Double) ?? 0)
+            switch state {
+            case "done" where now.timeIntervalSince(at) <= doneWindow: out.append(NotchBandAlert(name: name, kind: .done, at: at))
+            case "stalled": out.append(NotchBandAlert(name: name, kind: .stalled, at: at))
+            case "failed": out.append(NotchBandAlert(name: name, kind: .failed, at: at))
+            default: break
+            }
+        }
+        // Problems first, then newest.
+        return out.sorted { l, r in
+            let lp = l.kind != .done, rp = r.kind != .done
+            if lp != rp { return lp }
+            return l.at > r.at
+        }.prefix(maxShown).map { $0 }
     }
 }
 

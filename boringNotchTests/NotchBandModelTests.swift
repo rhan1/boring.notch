@@ -221,4 +221,20 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertFalse(NotchBandLayout.make(projects: [p("a", .needsYou)], focusSlug: nil).idle)
         XCTAssertTrue(NotchBandLayout.make(projects: [], focusSlug: nil).idle)
     }
+
+    // MARK: run alerts (12-03 review item 6)
+
+    func testAlertsShowRecentDoneAndEveryStallNewestProblemsFirst() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-chains-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: d) }
+        let t = now.timeIntervalSince1970
+        func chain(_ n: String, _ st: String, _ ago: Double) throws {
+            try "{\"name\":\"\(n)\",\"state\":\"\(st)\",\"updated\":\(t - ago)}".write(to: d.appendingPathComponent("\(n).json"), atomically: true, encoding: .utf8)
+        }
+        try chain("old-done", "done", 3600); try chain("new-done", "done", 60); try chain("stuck", "stalled", 900); try chain("busy", "running", 10)
+        let a = NotchBandAlerts.load(chainsDir: d, now: now)
+        XCTAssertEqual(a.map(\.name), ["stuck", "new-done"])          // a done job older than 10 min is gone; running never shows
+        XCTAssertEqual(a.first?.kind, .stalled)
+    }
+
 }
