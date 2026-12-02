@@ -335,8 +335,9 @@ enum ReviewBandRenderer {
         ProcessInfo.processInfo.endActivity(activity)
         let elapsed = Date().timeIntervalSince(start)
         let frames = NotchBandClock.shared.ticks + NotchBandCalayerControlTicks
-        print(String(format: "HARNESS clock_ticks=%d elapsed=%.1fs ticks_per_s=%.1f (each tick updates every live leaf) tick_wall_ms_avg=%.2f",
-                     frames, elapsed, Double(frames) / elapsed, NotchBandClock.shared.busySeconds * 1000 / Double(max(NotchBandClock.shared.ticks, 1))))
+        print(String(format: "HARNESS clock_ticks=%d elapsed=%.1fs ticks_per_s=%.1f (each tick updates every live leaf) tick_wall_ms_avg=%.2f max=%.1f slow(>5ms)=%d",
+                     frames, elapsed, Double(frames) / elapsed, NotchBandClock.shared.busySeconds * 1000 / Double(max(NotchBandClock.shared.ticks, 1)),
+                     NotchBandClock.shared.maxTick * 1000, NotchBandClock.shared.slowTicks))
         panels.forEach { $0.close() }
     }
 }

@@ -62,6 +62,8 @@ final class NotchBandClock {
     }
 
     private(set) var busySeconds: Double = 0
+    private(set) var maxTick: Double = 0
+    private(set) var slowTicks = 0
     private func tick() {
         let start = CACurrentMediaTime()
         ticks += 1
@@ -70,7 +72,8 @@ final class NotchBandClock {
         CATransaction.setDisableActions(true)
         for leaf in leaves.allObjects { leaf.apply(t) }
         CATransaction.commit()
-        busySeconds += CACurrentMediaTime() - start
+        let d = CACurrentMediaTime() - start
+        busySeconds += d; maxTick = max(maxTick, d); if d > 0.005 { slowTicks += 1 }
     }
 }
 
