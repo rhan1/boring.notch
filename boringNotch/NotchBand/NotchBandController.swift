@@ -157,7 +157,10 @@ final class NotchBandController {
         let strip = CGRect(x: f.minX, y: topCG, width: f.width, height: screen.safeAreaInsets.top)
         let system: Set<String> = ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight"]
         for w in list {
+            // Full-screen apps keep their title bar as an INVISIBLE window in the strip (Warp: layer 26, alpha 0) and
+            // only fade it in when you reveal it; only a visible one occupies the strip.
             guard (w[kCGWindowOwnerPID as String] as? Int) != me, !system.contains(w[kCGWindowOwnerName as String] as? String ?? ""),
+                  ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0.05,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = b["X"], let y = b["Y"], let wd = b["Width"], let ht = b["Height"] else { continue }
             let r = CGRect(x: x, y: y, width: wd, height: ht).intersection(strip)
