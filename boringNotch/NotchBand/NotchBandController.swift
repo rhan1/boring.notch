@@ -58,7 +58,10 @@ final class NotchBandPanel: NSPanel {
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         // Below the menu bar (mainMenu = 24): if the full-screen menu bar slides down it draws over the band.
-        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue - 1)
+        // 2026-12-03 live: at mainMenu − 1 (23) the band sat UNDER the black bar itself — the Window Server paints that
+        // bar as a layer-24 window in full-screen Spaces — so nothing showed. statusBar (25) is above the black bar and
+        // below an app's revealed title bar (26); when the menu bar slides down the pointer rule already fades the band.
+        level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
     override var canBecomeKey: Bool { false }
@@ -178,8 +181,13 @@ final class NotchBandController {
         return false                                                 // nothing found: stay out of the way
     }
 
+    private var lastReason = ""
     func evaluate() {
         let eligible = eligibleScreens()
+        let reason = NSScreen.screens.filter { $0.safeAreaInsets.top > 0 }.map { sc -> String in
+            "\(sc.localizedName): fullscreen=\(FullscreenMediaDetector.shared.fullscreenScreens.contains(sc.displayUUID ?? "-")) strip=\(Self.topStripIsEmpty(on: sc)) enabled=\(Defaults[.notchBandEnabled])"
+        }.joined(separator: "; ") + " screens=\(FullscreenMediaDetector.shared.fullscreenScreens)"
+        if reason != lastReason { lastReason = reason; NSLog("NotchBand evaluate: %@", reason) }   // one line per change
         let keep = Set(eligible.map(\.0))
         for (uuid, entry) in panels where !keep.contains(uuid) {
             entry.left.orderOut(nil); entry.right.orderOut(nil)

@@ -42,6 +42,8 @@ enum NotchBandTokens {
     static let squareGap: CGFloat = 3
     static let squareRadius: CGFloat = 2
     static let stripPadding: CGFloat = 14
+    /// Clear of the system dot at the far right of the bar (a Window Server indicator at x 1769–1797 pt, seen live 12-03).
+    static let rightEdgeClearance: CGFloat = 24
     static let bandHeight: CGFloat = 38
     static let chipTaskMax: CGFloat = 200
     static let focusTaskMax: CGFloat = 280
@@ -296,7 +298,7 @@ struct NotchBandRight: View {
                 }
             }
             Spacer(minLength: 10)
-            NotchBandMarkets(markets: markets)
+            NotchBandMarkets(markets: markets).padding(.trailing, K.rightEdgeClearance)
         }
     }
 }
