@@ -51,7 +51,9 @@ enum NotchBandTokens {
     static let rightEdgeClearance: CGFloat = 24
     static let bandHeight: CGFloat = 38
     static let chipTaskMax: CGFloat = 200
-    static let focusTaskMax: CGFloat = 280
+    static let focusTaskMax: CGFloat = 200
+    /// Kept free beside the notch on the left: Archie's open dictation view reaches ~90 pt into each strip.
+    static let notchClearance: CGFloat = 100
     /// TimelineView cadence: ≤ 15 fps.
     static let frameInterval: TimeInterval = 1.0 / 15
 
@@ -277,6 +279,7 @@ struct NotchBandLeft: View {
                     }
                 }
                 if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+                if let p = layout.focused { NotchBandFocused(p: p) }
             }
         }
     }
@@ -285,27 +288,38 @@ struct NotchBandLeft: View {
     static func plusWidth(_ n: Int) -> CGFloat { K.width("+\(n)", K.smallNS) }
 }
 
-/// RIGHT strip (left-aligned from the notch): the focused project, then markets at the far right.
-struct NotchBandRight: View {
+/// The project you are in: last on the left (nearest the notch), brighter name, its task and progress.
+struct NotchBandFocused: View {
     @Environment(\.notchBandRenderFilter) private var filter
+    var p: NotchBandProject
+    var body: some View {
+        HStack(spacing: 7) {
+            NotchBandSquares(project: p, size: K.focusSquare)
+            BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+            if let d = p.done, let n = p.total {
+                BandText("\(d)/\(n)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
+            }
+            if let task = p.task {
+                RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
+                BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
+            }
+            if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n) }
+        }
+    }
+    static func width(_ p: NotchBandProject) -> CGFloat {
+        var w: CGFloat = 3 * K.focusSquare + 2 * K.squareGap + 7 + K.width(p.name, K.nameNS)
+        if let d = p.done, let n = p.total { w += 7 + K.width("\(d)/\(n)", K.smallNS) + 7 + 46 }
+        if let t = p.task { w += 7 + 8 + 7 + min(K.width(t, K.labelNS), K.focusTaskMax) }
+        return w
+    }
+}
+
+/// RIGHT strip: markets at the far right (the user 12-03 live: the current project moved to the left).
+struct NotchBandRight: View {
     var layout: NotchBandLayout; var markets: [NotchBandMarket]
     var body: some View {
         HStack(spacing: 10) {
-            if let p = layout.focused {
-                HStack(spacing: 7) {
-                    NotchBandSquares(project: p, size: K.focusSquare)
-                    BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
-                    if let d = p.done, let n = p.total {
-                        BandText("\(d)/\(n) tasks").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
-                    }
-                    if let task = p.task {
-                        RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
-                        BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
-                            .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
-                    }
-                    if let d = p.done, let n = p.total { NotchBandProgress(done: d, total: n) }
-                }
-            }
             Spacer(minLength: 10)
             NotchBandMarkets(markets: markets).padding(.trailing, K.rightEdgeClearance)
         }
@@ -368,7 +382,9 @@ struct NotchBandFullView: View {
 extension NotchBandLayout {
     /// Layout measured for a real left strip of `stripWidth` points.
     static func measured(projects: [NotchBandProject], focusSlug: String?, stripWidth: CGFloat) -> NotchBandLayout {
-        make(projects: projects, focusSlug: focusSlug, available: stripWidth - 2 * NotchBandTokens.stripPadding, spacing: 10,
-             widthOf: NotchBandLeft.itemWidth, chipWidth: NotchBandChip.width, plusWidth: NotchBandLeft.plusWidth)
+        make(projects: projects, focusSlug: focusSlug,
+             available: stripWidth - 2 * NotchBandTokens.stripPadding - NotchBandTokens.notchClearance, spacing: 10,
+             widthOf: NotchBandLeft.itemWidth, chipWidth: NotchBandChip.width, plusWidth: NotchBandLeft.plusWidth,
+             focusedWidth: NotchBandFocused.width)
     }
 }

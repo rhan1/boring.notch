@@ -312,7 +312,8 @@ struct NotchBandLayout: Equatable {
     /// `widthOf` measures one left item (dots + name); `chipWidth` the chip; `available` the left strip's width.
     static func make(projects: [NotchBandProject], focusSlug: String?, available: CGFloat = .infinity,
                      spacing: CGFloat = 10, widthOf: (NotchBandProject) -> CGFloat = { _ in 0 },
-                     chipWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, plusWidth: (Int) -> CGFloat = { _ in 0 }) -> NotchBandLayout {
+                     chipWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, plusWidth: (Int) -> CGFloat = { _ in 0 },
+                     focusedWidth: (NotchBandProject) -> CGFloat = { _ in 0 }) -> NotchBandLayout {
         let ordered = projects.sorted(by: NotchBandMapping.urgencyOrder)
         let focused = ordered.first { $0.slug == focusSlug } ?? ordered.first
         let rest = ordered.filter { $0.slug != focused?.slug }
@@ -320,8 +321,9 @@ struct NotchBandLayout: Equatable {
         var left = rest.filter { $0.slug != chip?.slug }
         var overflow = 0
         func total() -> CGFloat {
-            var w = chip.map(chipWidth) ?? 0
-            var count = chip == nil ? 0 : 1
+            // the user 12-03 live: the current project lives on the LEFT too (last, nearest the notch), so it counts here.
+            var w = (chip.map(chipWidth) ?? 0) + (focused.map(focusedWidth) ?? 0)
+            var count = (chip == nil ? 0 : 1) + (focused == nil ? 0 : 1)
             for p in left { w += widthOf(p); count += 1 }
             if overflow > 0 { w += plusWidth(overflow); count += 1 }
             return w + spacing * CGFloat(max(count - 1, 0))
