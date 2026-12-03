@@ -130,7 +130,7 @@ final class NotchBandModelTests: XCTestCase {
         let layout = NotchBandLayout.make(projects: projects, focusSlug: focus)
         XCTAssertEqual(layout.focused?.name, "Antenna")
         XCTAssertEqual(layout.chip?.name, "USAID")
-        XCTAssertEqual(layout.left.map(\.name), ["Env Settings", "CherryRoad", "Archie", "ME Grants"])
+        XCTAssertEqual(layout.left.map(\.name), ["CherryRoad", "Archie", "ME Grants", "Env Settings"])   // 12-04: idle, then working
         XCTAssertEqual(layout.overflow, 0)
     }
 

@@ -589,6 +589,9 @@ struct NotchBandLayout: Equatable {
             left.removeLast()
             overflow += 1
         }
+        // the user 12-04: "Idle sessions should move to the left. So the order becomes: blocked/needs me, idle, working."
+        // Overflow above still drops the quietest first; only the display order changes.
+        left = left.filter { $0.state != .working } + left.filter { $0.state == .working }
         return NotchBandLayout(focused: focused, chips: chips, left: left, overflow: overflow)
     }
 
