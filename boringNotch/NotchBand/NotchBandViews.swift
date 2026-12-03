@@ -281,7 +281,7 @@ struct NotchBandMarkets: View {
 struct NotchBandLeft: View {
     @Environment(\.notchBandFixedTime) private var fixed
     @Environment(\.notchBandPaused) private var paused
-    var layout: NotchBandLayout; var archieOff = false
+    var layout: NotchBandLayout; var archieOff = false; var alerts: [NotchBandAlert] = []
     var body: some View {
         if archieOff {
             // Archie is not running: say so instead of the "all quiet" colour strip (the user 12-03 review, item 3).
@@ -299,10 +299,14 @@ struct NotchBandLeft: View {
         } else {
             HStack(spacing: 10) {
                 ForEach(layout.chips) { NotchBandChip(project: $0) }
+                // the user 12-04 order: blocked, idle, working, done — failed/stalled jobs sit with the blocked ones,
+                // "done" pills come last, nearest the notch.
+                ForEach(alerts.filter { $0.kind != .done }) { NotchBandAlertPill(alert: $0) }
                 ForEach(Array(layout.left.prefix(layout.focusedAt))) { item($0) }
                 if let p = layout.focused { NotchBandFocused(p: p) }
                 ForEach(Array(layout.left.dropFirst(layout.focusedAt))) { item($0) }
                 if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+                ForEach(alerts.filter { $0.kind == .done }) { NotchBandAlertPill(alert: $0) }
             }
         }
     }
@@ -356,8 +360,6 @@ struct NotchBandRight: View {
     private func row(_ m: [NotchBandMarket]) -> some View {
         HStack(spacing: 10) {
             if let call { NotchBandCallPill(call: call) }
-            ForEach(alerts) { NotchBandAlertPill(alert: $0) }
-            if !alerts.isEmpty { Spacer().frame(width: 8) }
             if !m.isEmpty { NotchBandMarkets(markets: m) }
             if let load { Spacer().frame(width: 6); NotchBandLoadSquares(load: load) }
             Spacer().frame(width: K.rightEdgeClearance - 10)
@@ -424,16 +426,18 @@ struct NotchBandAlertPill: View {
                 Group {
                     if let fixed { Circle().fill(c).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused, color: c) }
                 }.frame(width: 6, height: 6).bandShape(filter)
-            } else {
-                BandText("✓").font(K.nameFont).foregroundStyle(c).fixedSize()
             }
-            BandText(alert.name).font(K.smallFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: 160, alignment: .leading).fixedSize()
+            // the user 12-04: on the LEFT with the model work, as short as possible — "Archie done".
+            BandText(alert.name).font(K.smallFont).foregroundStyle(K.task).lineLimit(1).fixedSize()
             BandText(alert.kind == .done ? "done" : alert.kind == .stalled ? "stalled" : "failed").font(K.nameFont).foregroundStyle(c).fixedSize()
         }
         .padding(.horizontal, 7).frame(height: 22)
         .background(RoundedRectangle(cornerRadius: 6).fill(c.opacity(0.10)).bandShape(filter))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(c.opacity(0.45), lineWidth: 1).bandShape(filter))
+    }
+    static func width(_ a: NotchBandAlert) -> CGFloat {
+        let word = a.kind == .done ? "done" : a.kind == .stalled ? "stalled" : "failed"
+        return 14 + (a.kind == .done ? 0 : 11) + K.width(a.name, K.smallNS) + 5 + K.width(word, K.nameNS)
     }
 }
 
@@ -463,7 +467,7 @@ struct NotchBandStrip: View {
     var body: some View {
         Group {
             switch side {
-            case .left: NotchBandLeft(layout: layout, archieOff: archieOff)
+            case .left: NotchBandLeft(layout: layout, archieOff: archieOff, alerts: alerts)
             case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call, load: load)
             }
         }
@@ -493,10 +497,12 @@ struct NotchBandFullView: View {
 
 extension NotchBandLayout {
     /// Layout measured for a real left strip of `stripWidth` points.
-    static func measured(projects: [NotchBandProject], focusSlug: String?, stripWidth: CGFloat) -> NotchBandLayout {
+    static func measured(projects: [NotchBandProject], focusSlug: String?, stripWidth: CGFloat,
+                         alerts: [NotchBandAlert] = []) -> NotchBandLayout {
         make(projects: projects, focusSlug: focusSlug,
              available: stripWidth - 2 * NotchBandTokens.stripPadding - NotchBandTokens.notchClearance, spacing: 10,
              widthOf: NotchBandLeft.itemWidth, chipWidth: NotchBandChip.width, plusWidth: NotchBandLeft.plusWidth,
-             focusedWidth: NotchBandFocused.width)
+             focusedWidth: NotchBandFocused.width,
+             reserved: alerts.reduce(0) { $0 + NotchBandAlertPill.width($1) + 10 })
     }
 }

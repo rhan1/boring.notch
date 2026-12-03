@@ -387,6 +387,27 @@ struct NotchBandAlert: Equatable, Identifiable, Sendable {
     enum Kind: Sendable { case done, stalled, failed }
     var name: String; var kind: Kind; var at: Date
     var id: String { name }
+    /// The project the job belongs to, for the short pill (the user 12-04: "just archie done is fine"): the longest known
+    /// project slug the chain name starts with, else the chain name's first word ("archie-62825-lanes" → "Archie").
+    func project(knownSlugs: [String]) -> String {
+        let lower = name.lowercased()
+        if let slug = knownSlugs.filter({ lower == $0 || lower.hasPrefix($0 + "-") }).max(by: { $0.count < $1.count }) {
+            return NotchBandMapping.displayName(slug)
+        }
+        return NotchBandMapping.displayName(String(lower.split(separator: "-").first ?? Substring(lower)))
+    }
+    /// One pill per project: the worst state wins (failed, stalled, done), then the newest.
+    static func perProject(_ alerts: [NotchBandAlert], knownSlugs: [String]) -> [NotchBandAlert] {
+        func rank(_ k: Kind) -> Int { k == .failed ? 2 : k == .stalled ? 1 : 0 }
+        var best: [String: NotchBandAlert] = [:]
+        for a in alerts {
+            let p = a.project(knownSlugs: knownSlugs)
+            let short = NotchBandAlert(name: p, kind: a.kind, at: a.at)
+            if let cur = best[p], (rank(cur.kind), cur.at) >= (rank(a.kind), a.at) { continue }
+            best[p] = short
+        }
+        return best.values.sorted { l, r in rank(l.kind) != rank(r.kind) ? rank(l.kind) > rank(r.kind) : l.at > r.at }
+    }
 }
 
 enum NotchBandAlerts {
@@ -565,7 +586,7 @@ struct NotchBandLayout: Equatable {
     static func make(projects: [NotchBandProject], focusSlug: String?, available: CGFloat = .infinity,
                      spacing: CGFloat = 10, widthOf: (NotchBandProject) -> CGFloat = { _ in 0 },
                      chipWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, plusWidth: (Int) -> CGFloat = { _ in 0 },
-                     focusedWidth: (NotchBandProject) -> CGFloat = { _ in 0 }) -> NotchBandLayout {
+                     focusedWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, reserved: CGFloat = 0) -> NotchBandLayout {
         let ordered = projects.sorted(by: NotchBandMapping.urgencyOrder)
         let chips = ordered.filter { $0.state == .needsYou }.sorted { l, r in
             switch (l.waitingSince, r.waitingSince) {
@@ -581,7 +602,7 @@ struct NotchBandLayout: Equatable {
         var overflow = 0
         func total() -> CGFloat {
             // the user 12-03 live: the current project lives on the LEFT too (last, nearest the notch), so it counts here.
-            var w = chips.reduce(0) { $0 + chipWidth($1) } + (focused.map(focusedWidth) ?? 0)
+            var w = reserved + chips.reduce(0) { $0 + chipWidth($1) } + (focused.map(focusedWidth) ?? 0)
             var count = chips.count + (focused == nil ? 0 : 1)
             for p in left { w += widthOf(p); count += 1 }
             if overflow > 0 { w += plusWidth(overflow); count += 1 }

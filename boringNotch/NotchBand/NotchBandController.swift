@@ -181,10 +181,11 @@ struct NotchBandPanelView: View {
     var height: CGFloat
 
     var body: some View {
-        let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth)
+        let alerts = NotchBandAlert.perProject(store.alerts, knownSlugs: store.projects.map(\.slug))
+        let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth, alerts: alerts)
         ZStack {
             NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff,
-                           alerts: store.alerts, call: store.call, load: store.load)
+                           alerts: alerts, call: store.call, load: store.load)
             NotchBandSweepOverlay(token: store.sweepToken, panelX: side == .left ? 0 : leftWidth + notchWidth, width: width, height: height)
         }
             .frame(width: width, height: height)
