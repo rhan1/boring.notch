@@ -287,4 +287,20 @@ final class NotchBandModelTests: XCTestCase {
         let w = NotchBandOpenPages.waitingSlugs(stackURL: stack, slugs: ["cherryroad", "antenna", "usaid"], isAlive: { $0 != 103 })
         XCTAssertEqual(w, ["cherryroad"])        // antenna answered; usaid's window is gone
     }
+
+    func testAnUnansweredPageStaysNeedsYouAfterItsWindowCloses() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-plans-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: d) }
+        func page(_ name: String, age: TimeInterval, done: Bool) throws {
+            let p = d.appendingPathComponent(name); try FileManager.default.createDirectory(at: p, withIntermediateDirectories: true)
+            let f = p.appendingPathComponent("index.html"); try "<html>".write(to: f, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: f.path)
+            if done { try "{\"done\":true}\n".write(to: p.appendingPathComponent("comments.jsonl"), atomically: true, encoding: .utf8) }
+        }
+        try page("cherryroad-review-1203", age: 18 * 3600, done: false)   // window closed, never answered → pink
+        try page("antenna-guide-1202", age: 3600, done: true)             // answered
+        try page("usaid-recap-1128", age: 5 * 86400, done: false)         // too old to count
+        let w = NotchBandOpenPages.unansweredRecent(plansDir: d, slugs: ["cherryroad", "antenna", "usaid"], now: now)
+        XCTAssertEqual(w, ["cherryroad"])        // RED before 12-03 22:3x: the closed CherryRoad page dropped its pink
+    }
 }

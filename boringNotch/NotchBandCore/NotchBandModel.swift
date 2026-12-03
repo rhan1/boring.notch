@@ -422,6 +422,29 @@ enum NotchBandOpenPages {
         }
         return out
     }
+
+    /// the user 12-03 22:3x ("cherry road needs me drop - that one should remain pink"): a page stays "needs you" until he
+    /// presses Send, even after its window closes. Any page folder under `plansDir` with an `index.html` written within
+    /// `window` and no `done` in its comments makes the project it belongs to "needs you".
+    static let recentWindow: TimeInterval = 48 * 3600
+    static func unansweredRecent(plansDir: URL, slugs: [String], now: Date, window: TimeInterval = recentWindow) -> Set<String> {
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let fm = FileManager.default
+        guard let dirs = try? fm.contentsOfDirectory(at: plansDir, includingPropertiesForKeys: nil) else { return [] }
+        var out = Set<String>()
+        for dir in dirs {
+            let page = dir.appendingPathComponent("index.html")
+            guard let m = (try? fm.attributesOfItem(atPath: page.path))?[.modificationDate] as? Date,
+                  now.timeIntervalSince(m) <= window else { continue }
+            let comments = (try? String(contentsOf: dir.appendingPathComponent("comments.jsonl"), encoding: .utf8)) ?? ""
+            if comments.contains("\"done\":true") { continue }
+            let base = norm(dir.lastPathComponent)
+            if let slug = slugs.filter({ !norm($0).isEmpty && base.hasPrefix(norm($0)) }).max(by: { norm($0).count < norm($1).count }) {
+                out.insert(slug)
+            }
+        }
+        return out
+    }
 }
 
 // MARK: - Next-call countdown (the user 12-03 ideas page, item 3)

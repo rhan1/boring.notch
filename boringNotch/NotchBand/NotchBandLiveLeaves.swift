@@ -26,13 +26,13 @@ enum NotchBandMotion {
         case .working: return (1, 1)
         }
     }
-    /// Colour of square `i` (round 5): pink needs-you, green done, otherwise the project's own mix; while it runs the mix
-    /// steps along the squares four times a second (`step` = whole quarter-seconds of the clock).
+    /// Colour of square `i` (round 5): pink needs-you, green done, orange working (the user 12-03 22:3x: "working rows should
+    /// still be orange" — the running colour dance was taken back out), idle = the project's own mix.
     static func squareColor(_ p: NotchBandProject, _ i: Int, step: Int) -> Color {
         switch p.state {
         case .needsYou: return NotchBandTokens.needsYou
         case .done: return NotchBandTokens.done
-        case .working: return NotchBandTokens.mixColor(p.name, i, step: step)
+        case .working: return NotchBandTokens.working
         case .quiet: return NotchBandTokens.mixColor(p.name, i)
         }
     }
