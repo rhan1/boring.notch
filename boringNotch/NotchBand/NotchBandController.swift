@@ -69,7 +69,7 @@ final class NotchBandStore: ObservableObject {
         let pages = NotchBandOpenPages.waitingSlugs(
             stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: known,
             isAlive: { kill($0, 0) == 0 || errno == EPERM })
-            .union(NotchBandOpenPages.unansweredRecent(plansDir: claudeDir.appendingPathComponent("plans"), slugs: known, now: now))
+            .union(NotchBandOpenPages.waitingFromDocks(claudeDir: claudeDir, slugs: known, isAlive: { kill($0, 0) == 0 || errno == EPERM }))
         for i in result.projects.indices where pages.contains(result.projects[i].slug) && result.projects[i].state != .needsYou {
             result.projects[i].state = .needsYou
         }

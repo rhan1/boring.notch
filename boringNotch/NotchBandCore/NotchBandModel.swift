@@ -423,28 +423,66 @@ enum NotchBandOpenPages {
         return out
     }
 
-    /// the user 12-03 22:3x ("cherry road needs me drop - that one should remain pink"): a page stays "needs you" until he
-    /// presses Send, even after its window closes. Any page folder under `plansDir` with an `index.html` written within
-    /// `window` and no `done` in its comments makes the project it belongs to "needs you".
-    static let recentWindow: TimeInterval = 48 * 3600
-    static func unansweredRecent(plansDir: URL, slugs: [String], now: Date, window: TimeInterval = recentWindow) -> Set<String> {
+    /// the user 12-03 22:3x ("cherry road needs me drop - that one should remain pink") + "I don't want it to be on a timer"
+    /// (to the Archie session): same rule as Archie 62.8.24's peek. A dock record `run-status/review-docks/<session>.json`
+    /// keeps its page's project "needs you" while (1) the page has no Send (`done`) since `docked_at`, (2) the user has typed
+    /// nothing in that session since `docked_at` (history.jsonl), and (3) the owning session is still alive (its pid's
+    /// `sessions/<pid>.json` still names that session). Window open or closed does not matter; there is no timer.
+    static func waitingFromDocks(claudeDir: URL, slugs: [String], isAlive: (Int32) -> Bool) -> Set<String> {
         func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
         let fm = FileManager.default
-        guard let dirs = try? fm.contentsOfDirectory(at: plansDir, includingPropertiesForKeys: nil) else { return [] }
+        let docks = claudeDir.appendingPathComponent("run-status/review-docks")
+        guard let files = try? fm.contentsOfDirectory(at: docks, includingPropertiesForKeys: nil) else { return [] }
+        let iso = ISO8601DateFormatter()
+        var lastTurn: [String: Date]? = nil
         var out = Set<String>()
-        for dir in dirs {
-            let page = dir.appendingPathComponent("index.html")
-            guard let m = (try? fm.attributesOfItem(atPath: page.path))?[.modificationDate] as? Date,
-                  now.timeIntervalSince(m) <= window else { continue }
-            let comments = (try? String(contentsOf: dir.appendingPathComponent("comments.jsonl"), encoding: .utf8)) ?? ""
-            if comments.contains("\"done\":true") { continue }
-            let base = norm(dir.lastPathComponent)
+        for f in files where f.pathExtension == "json" {
+            guard let d = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let sid = o["sessionId"] as? String, let pid = (o["pid"] as? NSNumber)?.int32Value,
+                  let dir = o["page_dir"] as? String, let atS = o["docked_at"] as? String, let at = iso.date(from: atS) else { continue }
+            // (3) owning session alive, and the pid still belongs to it (not a reused pid)
+            guard isAlive(pid),
+                  let sd = try? Data(contentsOf: claudeDir.appendingPathComponent("sessions/\(pid).json")),
+                  let so = try? JSONSerialization.jsonObject(with: sd) as? [String: Any], (so["sessionId"] as? String) == sid else { continue }
+            // (1) no Send since the dock
+            let comments = (try? String(contentsOf: URL(fileURLWithPath: dir).appendingPathComponent("comments.jsonl"), encoding: .utf8)) ?? ""
+            let answered = comments.split(separator: "\n").contains { line in
+                guard line.contains("\"done\":true") else { return false }
+                guard let lo = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                      let ts = lo["ts"] as? String, let t = iso.date(from: ts) ?? ISO8601DateFormatter.fractional.date(from: ts) else { return true }
+                return t >= at
+            }
+            if answered { continue }
+            // (2) no turn of his in that session since the dock
+            if lastTurn == nil { lastTurn = lastTurns(historyURL: claudeDir.appendingPathComponent("history.jsonl")) }
+            if let t = lastTurn?[sid], t > at { continue }
+            let base = norm(URL(fileURLWithPath: dir).lastPathComponent)
             if let slug = slugs.filter({ !norm($0).isEmpty && base.hasPrefix(norm($0)) }).max(by: { norm($0).count < norm($1).count }) {
                 out.insert(slug)
             }
         }
         return out
     }
+    /// Latest prompt time per session from the last 2 MB of history.jsonl.
+    static func lastTurns(historyURL: URL) -> [String: Date] {
+        guard let h = try? FileHandle(forReadingFrom: historyURL) else { return [:] }
+        defer { try? h.close() }
+        let end = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: end > 2_097_152 ? end - 2_097_152 : 0)
+        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return [:] }
+        var out: [String: Date] = [:]
+        for line in text.split(separator: "\n") {
+            guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let sid = o["sessionId"] as? String, let ms = o["timestamp"] as? Double else { continue }
+            let t = Date(timeIntervalSince1970: ms / 1000)
+            if t > out[sid] ?? .distantPast { out[sid] = t }
+        }
+        return out
+    }
+}
+
+extension ISO8601DateFormatter {
+    static let fractional: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 }
 
 // MARK: - Next-call countdown (the user 12-03 ideas page, item 3)

@@ -288,19 +288,30 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertEqual(w, ["cherryroad"])        // antenna answered; usaid's window is gone
     }
 
-    func testAnUnansweredPageStaysNeedsYouAfterItsWindowCloses() throws {
-        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-plans-\(UUID().uuidString)")
+    func testAnUnansweredDockedPageStaysNeedsYouUntilSendHisTurnOrTheSessionEnds() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("nb-docks-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: d) }
-        func page(_ name: String, age: TimeInterval, done: Bool) throws {
-            let p = d.appendingPathComponent(name); try FileManager.default.createDirectory(at: p, withIntermediateDirectories: true)
-            let f = p.appendingPathComponent("index.html"); try "<html>".write(to: f, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: f.path)
-            if done { try "{\"done\":true}\n".write(to: p.appendingPathComponent("comments.jsonl"), atomically: true, encoding: .utf8) }
+        let fm = FileManager.default
+        for sub in ["run-status/review-docks", "sessions", "plans"] { try fm.createDirectory(at: d.appendingPathComponent(sub), withIntermediateDirectories: true) }
+        let docked = "2026-12-03T04:32:00Z"
+        func dock(_ sid: String, pid: Int, page: String, done: String? = nil, alive: Bool = true) throws {
+            let dir = d.appendingPathComponent("plans/\(page)"); try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let done { try "{\"ts\":\"\(done)\",\"done\":true}\n".write(to: dir.appendingPathComponent("comments.jsonl"), atomically: true, encoding: .utf8) }
+            try "{\"sessionId\":\"\(sid)\",\"pid\":\(pid),\"page_dir\":\"\(dir.path)\",\"docked_at\":\"\(docked)\"}"
+                .write(to: d.appendingPathComponent("run-status/review-docks/\(sid).json"), atomically: true, encoding: .utf8)
+            try "{\"pid\":\(pid),\"sessionId\":\"\(alive ? sid : "someone-else")\"}"
+                .write(to: d.appendingPathComponent("sessions/\(pid).json"), atomically: true, encoding: .utf8)
         }
-        try page("cherryroad-review-1203", age: 18 * 3600, done: false)   // window closed, never answered → pink
-        try page("antenna-guide-1202", age: 3600, done: true)             // answered
-        try page("usaid-recap-1128", age: 5 * 86400, done: false)         // too old to count
-        let w = NotchBandOpenPages.unansweredRecent(plansDir: d, slugs: ["cherryroad", "antenna", "usaid"], now: now)
-        XCTAssertEqual(w, ["cherryroad"])        // RED before 12-03 22:3x: the closed CherryRoad page dropped its pink
+        try dock("s-cherry", pid: 11, page: "cherryroad-review-1203")                           // waiting → pink
+        try dock("s-antenna", pid: 12, page: "antenna-guide-1203", done: "2026-12-03T05:00:00.000Z") // Send after dock
+        try dock("s-usaid", pid: 13, page: "usaid-next-1203")                                   // he typed after dock
+        try dock("s-politrace", pid: 14, page: "politrace-r5-1203", alive: false)               // pid reused by another session
+        try dock("s-archie", pid: 15, page: "archie-r1-1203")                                   // session exited
+        let after = Date(timeIntervalSince1970: 1_796_272_000 + 3600).timeIntervalSince1970 * 1000      // 05:xx UTC
+        try "{\"sessionId\":\"s-usaid\",\"timestamp\":\(after)}\n{\"sessionId\":\"s-cherry\",\"timestamp\":1796240000000}\n"
+            .write(to: d.appendingPathComponent("history.jsonl"), atomically: true, encoding: .utf8)
+        let w = NotchBandOpenPages.waitingFromDocks(claudeDir: d, slugs: ["cherryroad", "antenna", "usaid", "politrace", "archie"],
+                                                    isAlive: { $0 != 15 })
+        XCTAssertEqual(w, ["cherryroad"])   // RED before 12-03 22:3x: a closed page window dropped CherryRoad's pink
     }
 }
