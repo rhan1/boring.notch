@@ -299,19 +299,21 @@ struct NotchBandLeft: View {
         } else {
             HStack(spacing: 10) {
                 ForEach(layout.chips) { NotchBandChip(project: $0) }
-                ForEach(layout.left) { p in
-                    HStack(spacing: 5) {
-                        NotchBandSquares(project: p)
-                        // Working names a step brighter than quiet ones (the user 12-03 review, item 2).
-                        BandText(p.name).font(K.smallFont).foregroundStyle(p.state == .working ? K.task : K.muted).fixedSize()
-                    }
-                }
-                if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
+                ForEach(Array(layout.left.prefix(layout.focusedAt))) { item($0) }
                 if let p = layout.focused { NotchBandFocused(p: p) }
+                ForEach(Array(layout.left.dropFirst(layout.focusedAt))) { item($0) }
+                if layout.overflow > 0 { BandText("+\(layout.overflow)").font(K.smallFont).foregroundStyle(K.muted).fixedSize() }
             }
         }
     }
 
+    private func item(_ p: NotchBandProject) -> some View {
+        HStack(spacing: 5) {
+            NotchBandSquares(project: p)
+            // Working names a step brighter than quiet ones (the user 12-03 review, item 2).
+            BandText(p.name).font(K.smallFont).foregroundStyle(p.state == .working ? K.task : K.muted).fixedSize()
+        }
+    }
     static func itemWidth(_ p: NotchBandProject) -> CGFloat { 33 + 5 + K.width(p.name, K.smallNS) }
     static func plusWidth(_ n: Int) -> CGFloat { K.width("+\(n)", K.smallNS) }
 }

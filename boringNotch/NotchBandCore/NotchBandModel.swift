@@ -557,6 +557,9 @@ struct NotchBandLayout: Equatable {
     var left: [NotchBandProject]
     /// Projects dropped because they did not fit (shown as "+N").
     var overflow: Int
+    /// Where the current project sits among `left` (the user 12-04: it follows the same order — with the idle ones when idle,
+    /// at the end of the running ones when running — instead of always sitting last).
+    var focusedAt: Int = 0
 
     /// `widthOf` measures one left item (dots + name); `chipWidth` the chip; `available` the left strip's width.
     static func make(projects: [NotchBandProject], focusSlug: String?, available: CGFloat = .infinity,
@@ -592,7 +595,8 @@ struct NotchBandLayout: Equatable {
         // the user 12-04: "Idle sessions should move to the left. So the order becomes: blocked/needs me, idle, working."
         // Overflow above still drops the quietest first; only the display order changes.
         left = left.filter { $0.state != .working } + left.filter { $0.state == .working }
-        return NotchBandLayout(focused: focused, chips: chips, left: left, overflow: overflow)
+        let at = focused?.state == .working ? left.count : left.filter { $0.state != .working }.count
+        return NotchBandLayout(focused: focused, chips: chips, left: left, overflow: overflow, focusedAt: at)
     }
 
     /// Nothing is working or waiting on the user anywhere (the focused project included): the left strip shows the

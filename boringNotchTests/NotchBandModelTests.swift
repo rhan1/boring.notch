@@ -356,4 +356,16 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertEqual(NotchBandMapping.waitingReason(status: "failed", source: nil), "failed")
         XCTAssertNil(NotchBandMapping.waitingReason(status: "working", source: nil))
     }
+
+    func testTheCurrentProjectFollowsTheOrderIdleBeforeWorking() {
+        let env = NotchBandProject(slug: "env-settings", name: "Env Settings", state: .quiet, lastActive: now, sessions: [])
+        let antenna = NotchBandProject(slug: "antenna", name: "Antenna", state: .working, lastActive: now, sessions: [])
+        let archie = NotchBandProject(slug: "archie", name: "Archie", state: .working, lastActive: now, sessions: [])
+        let usaid = NotchBandProject(slug: "usaid", name: "USAID", state: .quiet, lastActive: now.addingTimeInterval(-60), sessions: [])
+        let idle = NotchBandLayout.make(projects: [antenna, archie, env, usaid], focusSlug: "env-settings")
+        XCTAssertEqual(idle.left.map(\.slug), ["usaid", "antenna", "archie"])
+        XCTAssertEqual(idle.focusedAt, 1)     // USAID, Env Settings, Antenna, Archie — RED before 12-04: always last (3)
+        var busy = env; busy.state = .working
+        XCTAssertEqual(NotchBandLayout.make(projects: [antenna, archie, busy, usaid], focusSlug: "env-settings").focusedAt, 3)
+    }
 }
