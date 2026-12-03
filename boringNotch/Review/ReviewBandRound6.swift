@@ -33,7 +33,20 @@ enum ReviewBandRound6 {
         for (style, name) in names {
             for f in 0..<8 { try write(Right(style: style, markets: markets, f: f), out, "\(name)-f\(f).png") }
         }
-        print("RENDER round6 \(names.count) options × 8 frames, 760x38pt @2x")
+        // Crowding check: the shipping right strip with a long calendar title, an alert and the load squares.
+        let layout = NotchBandLayout.make(projects: [], focusSlug: nil)
+        let call = NotchBandCall(title: "Call Cook County Jury Administration", start: Date().addingTimeInterval(8 * 60))
+        let alert = NotchBandAlert(name: "antenna-v3", kind: .done, at: Date())
+        for (name, a) in [("crowd-call", [NotchBandAlert]()), ("crowd-call-alert", [alert])] {
+            let v = NotchBandStrip(side: .right, layout: layout, markets: markets, width: 790, alerts: a, call: call,
+                                   load: NotchBandLoad(cpu: 64, mem: 71))
+                .background(Color.black).environment(\.notchBandFixedTime, 0).environment(\.colorScheme, .dark)
+            let r = ImageRenderer(content: v.frame(width: 790, height: 38)); r.scale = 2
+            if let cg = r.cgImage, let d = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                try d.write(to: out.appendingPathComponent("\(name).png"))
+            }
+        }
+        print("RENDER round6 \(names.count) options × 8 frames, 760x38pt @2x + crowd checks")
     }
 
     struct Right: View {

@@ -87,7 +87,7 @@ enum ReviewBandRenderer {
         let (layout, projects, focus, markets) = try fixtureLayout()
         var lines: [String] = []
         lines.append("FIXTURE projects=\(projects.map { "\($0.slug):\($0.state)" }.joined(separator: ",")) focus=\(focus ?? "nil")")
-        lines.append("LAYOUT focused=\(layout.focused?.name ?? "nil") chip=\(layout.chip?.name ?? "nil") left=\(layout.left.map(\.name)) overflow=\(layout.overflow)")
+        lines.append("LAYOUT focused=\(layout.focused?.name ?? "nil") chips=\(layout.chips.map(\.name)) left=\(layout.left.map(\.name)) overflow=\(layout.overflow)")
         var full: [[UInt8]] = [], frames: [CGImage] = []
         var textMask: [Bool] = [], quietMask: [Bool] = [], needsMask: [Bool] = []
         func accumulate(_ mask: inout [Bool], _ px: [UInt8]) {

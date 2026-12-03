@@ -40,6 +40,10 @@ struct NotchBandProject: Equatable, Identifiable, Sendable {
     var sessions: [String]
     /// The task shown is the last FINISHED one (no task open): drawn dimmed (the user 12-03 review, item 4).
     var taskIsDone: Bool = false
+    /// When it started waiting on the user (a review page's dock time); chips are ordered by this, oldest first.
+    var waitingSince: Date? = nil
+    /// What it is waiting on, in a word or two ("review page"); shown after "needs you".
+    var waitingFor: String? = nil
     var id: String { slug }
 }
 
@@ -428,14 +432,16 @@ enum NotchBandOpenPages {
     /// keeps its page's project "needs you" while (1) the page has no Send (`done`) since `docked_at`, (2) the user has typed
     /// nothing in that session since `docked_at` (history.jsonl), and (3) the owning session is still alive (its pid's
     /// `sessions/<pid>.json` still names that session). Window open or closed does not matter; there is no timer.
-    static func waitingFromDocks(claudeDir: URL, slugs: [String], isAlive: (Int32) -> Bool) -> Set<String> {
+    /// Page → project: the project of the session that docked it (`projectOf`), else the page folder's name prefix.
+    static func waitingFromDocks(claudeDir: URL, slugs: [String], isAlive: (Int32) -> Bool,
+                                 projectOf: (String) -> String? = { _ in nil }) -> [String: Date] {
         func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
         let fm = FileManager.default
         let docks = claudeDir.appendingPathComponent("run-status/review-docks")
-        guard let files = try? fm.contentsOfDirectory(at: docks, includingPropertiesForKeys: nil) else { return [] }
+        guard let files = try? fm.contentsOfDirectory(at: docks, includingPropertiesForKeys: nil) else { return [:] }
         let iso = ISO8601DateFormatter()
         var lastTurn: [String: Date]? = nil
-        var out = Set<String>()
+        var out: [String: Date] = [:]
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let sid = o["sessionId"] as? String, let pid = (o["pid"] as? NSNumber)?.int32Value,
@@ -457,8 +463,10 @@ enum NotchBandOpenPages {
             if lastTurn == nil { lastTurn = lastTurns(historyURL: claudeDir.appendingPathComponent("history.jsonl")) }
             if let t = lastTurn?[sid], t > at { continue }
             let base = norm(URL(fileURLWithPath: dir).lastPathComponent)
-            if let slug = slugs.filter({ !norm($0).isEmpty && base.hasPrefix(norm($0)) }).max(by: { norm($0).count < norm($1).count }) {
-                out.insert(slug)
+            // the user 12-03 23:0x: Env Settings' page "notchband-r6-1203" did not start with its slug, so the band missed it.
+            let owner = projectOf(sid).flatMap { p in slugs.first { norm($0) == norm(p) } ?? p }
+            if let slug = owner ?? slugs.filter({ !norm($0).isEmpty && base.hasPrefix(norm($0)) }).max(by: { norm($0).count < norm($1).count }) {
+                out[slug] = min(out[slug] ?? at, at)
             }
         }
         return out
@@ -520,8 +528,11 @@ struct NotchBandCall: Equatable, Sendable {
 
 struct NotchBandLayout: Equatable {
     var focused: NotchBandProject?
-    /// The project that needs you, shown as the chip at the far left (never the focused one).
-    var chip: NotchBandProject?
+    /// Every project that needs you, as pink chips from the far left, the one waiting longest first (the user 12-03 23:0x:
+    /// "I would want it to go right after Cherry Road based on the order of the projects that need me"). The current
+    /// project joins them when it needs you, instead of sitting last.
+    var chips: [NotchBandProject]
+    var chip: NotchBandProject? { chips.first }
     /// Every other project, most urgent first (left to right from the far-left edge).
     var left: [NotchBandProject]
     /// Projects dropped because they did not fit (shown as "+N").
@@ -533,15 +544,22 @@ struct NotchBandLayout: Equatable {
                      chipWidth: (NotchBandProject) -> CGFloat = { _ in 0 }, plusWidth: (Int) -> CGFloat = { _ in 0 },
                      focusedWidth: (NotchBandProject) -> CGFloat = { _ in 0 }) -> NotchBandLayout {
         let ordered = projects.sorted(by: NotchBandMapping.urgencyOrder)
-        let focused = ordered.first { $0.slug == focusSlug } ?? ordered.first
-        let rest = ordered.filter { $0.slug != focused?.slug }
-        let chip = rest.first { $0.state == .needsYou }
-        var left = rest.filter { $0.slug != chip?.slug }
+        let chips = ordered.filter { $0.state == .needsYou }.sorted { l, r in
+            switch (l.waitingSince, r.waitingSince) {
+            case let (a?, b?): return a != b ? a < b : l.slug < r.slug
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return NotchBandMapping.urgencyOrder(l, r)
+            }
+        }
+        let others = ordered.filter { $0.state != .needsYou }
+        let focused = others.first { $0.slug == focusSlug } ?? (chips.contains { $0.slug == focusSlug } ? nil : others.first)
+        var left = others.filter { $0.slug != focused?.slug }
         var overflow = 0
         func total() -> CGFloat {
             // the user 12-03 live: the current project lives on the LEFT too (last, nearest the notch), so it counts here.
-            var w = (chip.map(chipWidth) ?? 0) + (focused.map(focusedWidth) ?? 0)
-            var count = (chip == nil ? 0 : 1) + (focused == nil ? 0 : 1)
+            var w = chips.reduce(0) { $0 + chipWidth($1) } + (focused.map(focusedWidth) ?? 0)
+            var count = chips.count + (focused == nil ? 0 : 1)
             for p in left { w += widthOf(p); count += 1 }
             if overflow > 0 { w += plusWidth(overflow); count += 1 }
             return w + spacing * CGFloat(max(count - 1, 0))
@@ -551,14 +569,47 @@ struct NotchBandLayout: Equatable {
             left.removeLast()
             overflow += 1
         }
-        return NotchBandLayout(focused: focused, chip: chip, left: left, overflow: overflow)
+        return NotchBandLayout(focused: focused, chips: chips, left: left, overflow: overflow)
     }
 
     /// Nothing is working or waiting on the user anywhere (the focused project included): the left strip shows the
     /// Archie colour strip instead of a list of quiet names (the user 12-03: "if no projects are running, then we just
     /// bring that colorful strip").
     var idle: Bool {
-        let all = [focused, chip].compactMap { $0 } + left
+        let all = [focused].compactMap { $0 } + chips + left
         return !all.contains { $0.state == .working || $0.state == .needsYou }
+    }
+}
+
+// MARK: - CPU and memory load (the user 12-03 round 6: picked "C · Archie squares, no numbers")
+
+/// CPU busy % and memory pressure % (100 − kern.memorystatus_level: what macOS itself uses for memory pressure; "memory
+/// used" is near full all the time because of cache, so it is not shown).
+struct NotchBandLoad: Equatable, Sendable {
+    var cpu: Double; var mem: Double
+    /// Squares lit out of ten.
+    static func lit(_ pct: Double) -> Int { max(0, min(10, Int((pct / 10).rounded()))) }
+}
+
+/// Reads the Mac's load; CPU is the share of non-idle ticks since the previous call (the first call has no CPU yet).
+final class NotchBandLoadSampler {
+    private var prev: [UInt64]?
+    func sample() -> NotchBandLoad? {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+        let r = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
+        }
+        guard r == KERN_SUCCESS else { return nil }
+        let t = [UInt64(info.cpu_ticks.0), UInt64(info.cpu_ticks.1), UInt64(info.cpu_ticks.2), UInt64(info.cpu_ticks.3)]   // user, system, idle, nice
+        defer { prev = t }
+        guard let p = prev else { return nil }
+        let d = zip(t, p).map { $0 &- $1 }
+        let total = d.reduce(0, +)
+        guard total > 0 else { return nil }
+        let cpu = 100 * Double(total - d[2]) / Double(total)
+        var level: Int32 = 0; var size = MemoryLayout<Int32>.size
+        let mem = sysctlbyname("kern.memorystatus_level", &level, &size, nil, 0) == 0 ? Double(100 - level) : 0
+        return NotchBandLoad(cpu: cpu, mem: mem)
     }
 }

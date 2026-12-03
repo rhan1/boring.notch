@@ -32,6 +32,8 @@ enum NotchBandTokens {
     static let swarmSquare: CGFloat = 9, swarmGap: CGFloat = 3
     static let quietPalette: [Color] = [hex(0xffd12e), hex(0x2b6bff), hex(0x14ffd6), hex(0x6b5bff), hex(0x12d7ff), hex(0x3b2fb8)]
     // Markets (IndicesCardsView).
+    /// Load colours (round 6): calm teal < 50 %, busy yellow < 80 %, maxed red.
+    static func loadColor(_ pct: Double) -> Color { pct >= 80 ? alertRed : (pct >= 50 ? hex(0xffd12e) : hex(0x14ffd6)) }
     static let marketUp = hex(0x30d158)
     static let marketDown = hex(0xff453a)
     static let marketName = hex(0x9a9aa0)
@@ -226,6 +228,10 @@ struct NotchBandChip: View {
                     if let fixed { Circle().fill(K.needsYou).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused) }
                 }.frame(width: 6, height: 6).bandShape(filter)
                 BandText("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
+                // What it waits on (the user 12-03 23:0x: "better communication … what it's waiting on me for").
+                if let why = project.waitingFor {
+                    BandText("· " + why).font(K.smallFont).foregroundStyle(K.needsYou.opacity(0.75)).fixedSize()
+                }
             }
         }
         .padding(.horizontal, 7).frame(height: 24)
@@ -235,7 +241,8 @@ struct NotchBandChip: View {
 
     static func width(_ p: NotchBandProject) -> CGFloat {
         let w: CGFloat = 14 + 33 + 6 + K.width(p.name, K.nameNS)
-        return w + 6 + 10 + K.width("needs you", K.nameNS)
+        let why = p.waitingFor.map { 4 + K.width("· " + $0, K.smallNS) } ?? 0
+        return w + 6 + 10 + K.width("needs you", K.nameNS) + why
     }
 }
 
@@ -293,7 +300,7 @@ struct NotchBandLeft: View {
                    height: CGFloat(K.swarmRows) * (K.swarmSquare + K.swarmGap) - K.swarmGap)
         } else {
             HStack(spacing: 10) {
-                if let chip = layout.chip { NotchBandChip(project: chip) }
+                ForEach(layout.chips) { NotchBandChip(project: $0) }
                 ForEach(layout.left) { p in
                     HStack(spacing: 5) {
                         NotchBandSquares(project: p)
@@ -334,13 +341,47 @@ struct NotchBandFocused: View {
 /// RIGHT strip: markets at the far right (the user 12-03 live: the current project moved to the left).
 struct NotchBandRight: View {
     var layout: NotchBandLayout; var markets: [NotchBandMarket]; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil
+    var load: NotchBandLoad? = nil
     var body: some View {
+        // When a calendar pill and alerts crowd the right side, markets drop from the end (DOW first) rather than
+        // anything being cut off at the edge (seen in the 12-03 crowding render with the load squares added).
+        ViewThatFits(in: .horizontal) {
+            row(markets)
+            row(Array(markets.prefix(2)))
+            row(Array(markets.prefix(1)))
+            row([])
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    private func row(_ m: [NotchBandMarket]) -> some View {
         HStack(spacing: 10) {
-            Spacer(minLength: 10)
             if let call { NotchBandCallPill(call: call) }
             ForEach(alerts) { NotchBandAlertPill(alert: $0) }
             if !alerts.isEmpty { Spacer().frame(width: 8) }
-            NotchBandMarkets(markets: markets).padding(.trailing, K.rightEdgeClearance)
+            if !m.isEmpty { NotchBandMarkets(markets: m) }
+            if let load { Spacer().frame(width: 6); NotchBandLoadSquares(load: load) }
+            Spacer().frame(width: K.rightEdgeClearance - 10)
+        }
+        .fixedSize()
+    }
+}
+
+/// CPU (top) and memory pressure (bottom): ten squares each, one per 10 %, lit in the load colour; no numbers.
+struct NotchBandLoadSquares: View {
+    @Environment(\.notchBandRenderFilter) private var filter
+    var load: NotchBandLoad
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) { row("CPU", load.cpu); row("MEM", load.mem) }
+    }
+    private func row(_ name: String, _ v: Double) -> some View {
+        let lit = NotchBandLoad.lit(v)
+        return HStack(spacing: 5) {
+            BandText(name).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(K.marketName).frame(width: 24, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach(0..<10, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5).fill(i < lit ? K.loadColor(v) : Color.white.opacity(0.10)).frame(width: 7, height: 7)
+                }
+            }.bandShape(filter)
         }
     }
 }
@@ -418,12 +459,12 @@ struct NotchBandSwarm: View {
 struct NotchBandStrip: View {
     enum Side { case left, right }
     var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
-    var archieOff = false; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil
+    var archieOff = false; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil; var load: NotchBandLoad? = nil
     var body: some View {
         Group {
             switch side {
             case .left: NotchBandLeft(layout: layout, archieOff: archieOff)
-            case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call)
+            case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call, load: load)
             }
         }
         .frame(width: max(width - 2 * K.stripPadding, 0), height: K.bandHeight, alignment: .leading)

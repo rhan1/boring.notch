@@ -19,6 +19,8 @@ final class NotchBandStore: ObservableObject {
     /// Bumped once per NEWLY finished job: the panels run one green sweep across the bar (ideas page, item 2).
     @Published var sweepToken = 0
     @Published var call: NotchBandCall?
+    @Published var load: NotchBandLoad?
+    private let loadSampler = NotchBandLoadSampler()
     private var seenDone: Set<String>?
     private static let events = EKEventStore()
     /// Animations run only while true.
@@ -41,6 +43,7 @@ final class NotchBandStore: ObservableObject {
 
     func reload(now: Date = Date()) {
         let fm = FileManager.default
+        if let l = loadSampler.sample(), l != load { load = l }
         let newAlerts = NotchBandAlerts.load(chainsDir: claudeDir.appendingPathComponent("chains"), now: now)
         if newAlerts != alerts { alerts = newAlerts }
         let doneNames = Set(newAlerts.filter { $0.kind == .done }.map(\.name))
@@ -66,16 +69,28 @@ final class NotchBandStore: ObservableObject {
         result.projects.append(contentsOf: sup.extras)
         // Every project Archie knows (idle ones too) can own an open page; a page brings its project back onto the band.
         let known = Array(Set(result.projects.map(\.slug) + snapshot.agents.compactMap(\.project).filter { !$0.isEmpty }))
-        let pages = NotchBandOpenPages.waitingSlugs(
-            stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: known,
-            isAlive: { kill($0, 0) == 0 || errno == EPERM })
-            .union(NotchBandOpenPages.waitingFromDocks(claudeDir: claudeDir, slugs: known, isAlive: { kill($0, 0) == 0 || errno == EPERM }))
-        for i in result.projects.indices where pages.contains(result.projects[i].slug) && result.projects[i].state != .needsYou {
-            result.projects[i].state = .needsYou
+        let alive: (Int32) -> Bool = { kill($0, 0) == 0 || errno == EPERM }
+        let dir = claudeDir
+        let projectOf: (String) -> String? = { sid in
+            snapshot.agents.first { $0.name == sid }?.project.flatMap { $0.isEmpty ? nil : $0 }
+                ?? NotchBandPromptFocus.declaredProject(session: sid, claudeDir: dir)
         }
-        for slug in pages where !result.projects.contains(where: { $0.slug == slug }) {
+        let docked = NotchBandOpenPages.waitingFromDocks(claudeDir: claudeDir, slugs: known, isAlive: alive, projectOf: projectOf)
+        var pages: [String: Date?] = docked.mapValues { Optional($0) }
+        for slug in NotchBandOpenPages.waitingSlugs(stackURL: claudeDir.appendingPathComponent(".review-pane-stack"), slugs: known,
+                                                    isAlive: alive) where pages[slug] == nil {
+            pages[slug] = .some(nil)
+        }
+        for i in result.projects.indices {
+            guard let since = pages[result.projects[i].slug] else { continue }
+            result.projects[i].state = .needsYou
+            result.projects[i].waitingFor = "review page"
+            result.projects[i].waitingSince = since
+        }
+        for (slug, since) in pages where !result.projects.contains(where: { $0.slug == slug }) {
             result.projects.append(NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: .needsYou,
-                                                    task: nil, done: nil, total: nil, lastActive: now, sessions: []))
+                                                    task: nil, done: nil, total: nil, lastActive: now, sessions: [],
+                                                    waitingSince: since, waitingFor: "review page"))
         }
         if let f = sup.focus {
             focus = f
@@ -146,7 +161,7 @@ struct NotchBandPanelView: View {
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth)
         ZStack {
             NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff,
-                           alerts: store.alerts, call: store.call)
+                           alerts: store.alerts, call: store.call, load: store.load)
             NotchBandSweepOverlay(token: store.sweepToken, panelX: side == .left ? 0 : leftWidth + notchWidth, width: width, height: height)
         }
             .frame(width: width, height: height)

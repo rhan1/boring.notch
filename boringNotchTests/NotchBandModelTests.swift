@@ -312,6 +312,35 @@ final class NotchBandModelTests: XCTestCase {
             .write(to: d.appendingPathComponent("history.jsonl"), atomically: true, encoding: .utf8)
         let w = NotchBandOpenPages.waitingFromDocks(claudeDir: d, slugs: ["cherryroad", "antenna", "usaid", "politrace", "archie"],
                                                     isAlive: { $0 != 15 })
-        XCTAssertEqual(w, ["cherryroad"])   // RED before 12-03 22:3x: a closed page window dropped CherryRoad's pink
+        XCTAssertEqual(Set(w.keys), ["cherryroad"])   // RED before 12-03 22:3x: a closed page window dropped CherryRoad's pink
+        // A page whose folder name is not the project's: it belongs to the session that docked it (Env Settings, 12-03 23:0x).
+        try dock("s-env", pid: 16, page: "notchband-r6-1203")
+        let w2 = NotchBandOpenPages.waitingFromDocks(claudeDir: d, slugs: ["cherryroad", "env-settings"], isAlive: { $0 != 15 },
+                                                     projectOf: { $0 == "s-env" ? "env-settings" : nil })
+        XCTAssertEqual(Set(w2.keys), ["cherryroad", "env-settings"])   // RED before 23:0x: env-settings missing
+    }
+
+    func testEveryProjectThatNeedsYouGetsAChipOldestWaitFirstIncludingTheCurrentOne() {
+        let t0 = now.addingTimeInterval(-18 * 3600), t1 = now.addingTimeInterval(-600)
+        let cherry = NotchBandProject(slug: "cherryroad", name: "CherryRoad", state: .needsYou, lastActive: now.addingTimeInterval(-60),
+                                      sessions: [], waitingSince: t0, waitingFor: "review page")
+        let env = NotchBandProject(slug: "env-settings", name: "Env Settings", state: .needsYou, lastActive: now,
+                                   sessions: [], waitingSince: t1, waitingFor: "review page")
+        let archie = NotchBandProject(slug: "archie", name: "Archie", state: .working, lastActive: now, sessions: [])
+        let layout = NotchBandLayout.make(projects: [env, archie, cherry], focusSlug: "env-settings")
+        XCTAssertEqual(layout.chips.map(\.slug), ["cherryroad", "env-settings"])   // RED before 23:0x: one chip; env as focus
+        XCTAssertNil(layout.focused)
+        XCTAssertEqual(layout.left.map(\.slug), ["archie"])
+    }
+
+    func testLoadSquaresAndTheSamplerReadsTheMac() {
+        XCTAssertEqual(NotchBandLoad.lit(0), 0); XCTAssertEqual(NotchBandLoad.lit(44), 4); XCTAssertEqual(NotchBandLoad.lit(96), 10)
+        XCTAssertEqual(NotchBandLoad.lit(130), 10)
+        let s = NotchBandLoadSampler()
+        XCTAssertNil(s.sample())                         // first read: no CPU delta yet
+        Thread.sleep(forTimeInterval: 0.3)
+        let l = s.sample()
+        XCTAssertNotNil(l)
+        XCTAssert((0...100).contains(l!.cpu) && (0...100).contains(l!.mem), "\(String(describing: l))")
     }
 }
