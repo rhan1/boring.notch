@@ -16,6 +16,16 @@ final class ArchieVoiceFeed: ObservableObject {
     @Published private(set) var level: Double = 0
     @Published private(set) var tone: Double = 0.5
     @Published private(set) var columnHeights: [Double] = []
+    /// A short notice from Archie (the user 12-03 21:2x: "if we know that Groq isn't responding, then I would like the error
+    /// to say Groq is not responding"). Keys on the same notification: `notice` (string, ≤ 32 chars) and `notice_until`
+    /// (epoch seconds). Shown while `notice_until` is in the future and the state is not listening/dictating.
+    @Published private(set) var notice: String?
+    private(set) var noticeUntil: Date?
+    private var noticeClear: DispatchWorkItem?
+    var visibleNotice: String? {
+        guard let notice, let noticeUntil, Date() < noticeUntil, state != .listening, state != .dictating else { return nil }
+        return notice
+    }
     private var columnMeter = ArchieColumnMeter()
     private var lastColumnUpdate: Date?
     private(set) var received = 0
@@ -74,6 +84,7 @@ final class ArchieVoiceFeed: ObservableObject {
     }
 
     private func receive(_ notification: Notification) {
+        if Defaults[.archieNotch], let info = notification.userInfo { takeNotice(info) }
         guard Defaults[.archieNotch], let info = notification.userInfo,
               let raw = info["state"] as? String, let next = ArchieVoiceState(rawValue: raw),
               let incoming = info["level"] as? Double, incoming.isFinite,
@@ -99,6 +110,22 @@ final class ArchieVoiceFeed: ObservableObject {
         }
         if next == .off { timer?.cancel(); timer = nil }
         else { startHeartbeat() }
+    }
+
+    /// Reads `notice` / `notice_until` from any post (a notice may come alone, with no state fields).
+    func takeNotice(_ info: [AnyHashable: Any], now: Date = Date()) {
+        guard let raw = info["notice"] as? String, let until = info["notice_until"] as? Double, until.isFinite else { return }
+        if let ts = info["ts"] as? Double, abs(now.timeIntervalSince1970 - ts) >= 2 { return }
+        let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(32))
+        let end = Date(timeIntervalSince1970: min(until, now.timeIntervalSince1970 + 30))   // never longer than 30 s
+        guard !text.isEmpty, end > now else { notice = nil; noticeUntil = nil; return }
+        notice = text; noticeUntil = end
+        noticeClear?.cancel()
+        let clear = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { if let u = self?.noticeUntil, Date() >= u { self?.notice = nil; self?.noticeUntil = nil } }
+        }
+        noticeClear = clear
+        DispatchQueue.main.asyncAfter(deadline: .now() + end.timeIntervalSince(now) + 0.05, execute: clear)
     }
 
     private func tick() {
@@ -186,8 +213,9 @@ final class ArchieVoiceFeed: ObservableObject {
 
 /// The same predicate is used by layout and the offline precedence controls.
 enum ArchieClosedPrecedence {
-    static func shows(enabled: Bool, state: ArchieVoiceState, closed: Bool, hidden: Bool, battery: Bool, hud: Bool) -> Bool {
-        enabled && state != .off && closed && !hidden && !battery && !hud
+    static func shows(enabled: Bool, state: ArchieVoiceState, closed: Bool, hidden: Bool, battery: Bool, hud: Bool,
+                      notice: Bool = false) -> Bool {
+        enabled && (state != .off || notice) && closed && !hidden && !battery && !hud
     }
     static func probe() -> Never {
         func active(battery: Bool = false, hud: Bool = false, closed: Bool = true, hidden: Bool = false) -> Bool {

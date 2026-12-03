@@ -65,7 +65,8 @@ struct ContentView: View {
         ArchieClosedPrecedence.shows(enabled: archieNotch, state: archieFeed.state,
             closed: vm.notchState == .closed, hidden: vm.hideOnClosed,
             battery: coordinator.expandingView.type == .battery && coordinator.expandingView.show && Defaults[.showPowerStatusNotifications],
-            hud: coordinator.sneakPeek.show && coordinator.sneakPeek.type != .music && coordinator.sneakPeek.type != .battery)
+            hud: coordinator.sneakPeek.show && coordinator.sneakPeek.type != .music && coordinator.sneakPeek.type != .battery,
+            notice: archieFeed.visibleNotice != nil)
     }
 
     private var computedChinWidth: CGFloat {
@@ -76,7 +77,7 @@ struct ContentView: View {
         {
             chinWidth = openNotchSize.width
         } else if showsArchie {
-            chinWidth += 180
+            chinWidth += 2 * ArchieClosedView.wing(notice: archieFeed.visibleNotice)
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -140,7 +141,7 @@ struct ContentView: View {
                                 ArchieGlowView(state: archieFeed.state, level: archieFeed.level,
                                     phase: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6,
                                     time: timeline.date.timeIntervalSinceReferenceDate,
-                                    notchWidth: vm.closedNotchSize.width + 180, notchHeight: vm.effectiveClosedNotchHeight)
+                                    notchWidth: vm.closedNotchSize.width + 2 * ArchieClosedView.wing(notice: archieFeed.visibleNotice), notchHeight: vm.effectiveClosedNotchHeight)
                             }
                             .allowsHitTesting(false)
                         }
@@ -335,7 +336,8 @@ struct ContentView: View {
                       } else if showsArchie {
                           ArchieClosedView(state: archieFeed.state, level: archieFeed.level,
                               notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight,
-                              includesGlow: false, tone: archieFeed.tone, columnHeights: archieFeed.columnHeights)
+                              includesGlow: false, tone: archieFeed.tone, columnHeights: archieFeed.columnHeights,
+                              notice: archieFeed.visibleNotice)
                               // Existing mask includes 14pt padding on either side.
                               .padding(.horizontal, -cornerRadiusInsets.closed.bottom)
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
