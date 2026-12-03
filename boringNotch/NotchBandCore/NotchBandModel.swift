@@ -44,6 +44,8 @@ struct NotchBandProject: Equatable, Identifiable, Sendable {
     var waitingSince: Date? = nil
     /// What it is waiting on, in a word or two ("review page"); shown after "needs you".
     var waitingFor: String? = nil
+    /// Tasks in progress (the dim segments of the progress bar).
+    var active: Int? = nil
     var id: String { slug }
 }
 
@@ -178,7 +180,8 @@ enum NotchBandMapping {
                 slug: slug, name: displayName(slug), state: projectState, task: task,
                 done: segments.isEmpty ? nil : segments.filter { $0 == "completed" }.count,
                 total: segments.isEmpty ? nil : segments.count,
-                lastActive: lastActive, sessions: agents.compactMap(\.name), waitingFor: why))
+                lastActive: lastActive, sessions: agents.compactMap(\.name), waitingFor: why,
+                active: segments.isEmpty ? nil : segments.filter { $0 == "inProgress" }.count))
         }
         projects.sort(by: urgencyOrder)
         return Result(projects: projects, unknownStatuses: unknown.sorted())
@@ -299,7 +302,7 @@ enum NotchBandPromptFocus {
                                            state: busy ? .working : NotchBandMapping.settled(.quiet, finishedAt: finished, now: now),
                                            task: tasks?.current ?? tasks?.lastDone, done: tasks?.done, total: tasks?.total,
                                            lastActive: r.at, sessions: [r.session],
-                                           taskIsDone: tasks?.current == nil && tasks?.lastDone != nil))
+                                           taskIsDone: tasks?.current == nil && tasks?.lastDone != nil, active: tasks?.current == nil ? 0 : 1))
         }
         // A last prompt older than the window still sets the focus (as before), without adding a row for it.
         if focus == nil, let r = resolve(snapshot: snapshot, projects: projects + extras, claudeDir: claudeDir, now: now, transcriptDate: transcriptDate) {
@@ -383,7 +386,7 @@ enum NotchBandPromptFocus {
         let busy = (transcriptDate(session).map { now.timeIntervalSince($0) < 90 } ?? false) || now.timeIntervalSince(at) < 90
         return (slug, NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: busy ? .working : .quiet,
                                        task: tasks?.current ?? tasks?.lastDone, done: tasks?.done, total: tasks?.total, lastActive: at,
-                                       sessions: [session], taskIsDone: tasks?.current == nil && tasks?.lastDone != nil))
+                                       sessions: [session], taskIsDone: tasks?.current == nil && tasks?.lastDone != nil, active: tasks?.current == nil ? 0 : 1))
     }
 }
 

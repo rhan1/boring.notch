@@ -192,22 +192,32 @@ struct NotchBandSquares: View {
     }
 }
 
-/// Progress like the peek header: a thin bar with the header sweep.
+/// Progress (the user 12-04: "that archie line is blank. I have never seen it do anything"): one segment per task — done solid
+/// orange, in progress dim orange, not started an empty track — and, while the project works, the highlight sweeps the
+/// WHOLE bar (it used to run only over the done part, so with nothing done it never moved).
 struct NotchBandProgress: View {
     @Environment(\.notchBandRenderFilter) private var filter
     @Environment(\.notchBandFixedTime) private var fixed
     @Environment(\.notchBandPaused) private var paused
-    var done: Int; var total: Int; var w: CGFloat = 46
+    var done: Int; var total: Int; var active: Int = 0; var working: Bool = false; var w: CGFloat = 46
     var body: some View {
-        let fill = w * CGFloat(done) / CGFloat(max(total, 1))
+        let n = max(total, 1), gap: CGFloat = n > 14 ? 0 : 2
+        let seg = (w - gap * CGFloat(n - 1)) / CGFloat(n)
         ZStack(alignment: .leading) {
-            Capsule().fill(K.track).frame(width: w, height: 3)
-            Capsule().fill(K.working.opacity(0.9)).frame(width: fill, height: 3)
-            Group {
-                if let fixed { NotchBandWorkingLine(t: fixed, width: fill) } else { NotchBandLiveSweep(width: fill, paused: paused) }
+            HStack(spacing: gap) {
+                ForEach(0..<n, id: \.self) { i in
+                    Capsule().fill(i < done ? K.working.opacity(0.95) : i < done + active ? K.working.opacity(0.42) : K.track)
+                        .frame(width: seg, height: 3)
+                }
             }
-            .frame(width: fill, height: 2).opacity(fixed == nil ? 1 : 0.9) // the layer view applies its own 0.9
+            if working {
+                Group {
+                    if let fixed { NotchBandWorkingLine(t: fixed, width: w) } else { NotchBandLiveSweep(width: w, paused: paused) }
+                }
+                .frame(width: w, height: 2).opacity(fixed == nil ? 1 : 0.9)
+            }
         }
+        .frame(width: w, height: 3)
         .bandShape(filter)
     }
 }
@@ -335,7 +345,9 @@ struct NotchBandFocused: View {
             BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
             // Round 5 (the user 12-03 picked "no words at all"): no task text and no n/m — just the name and, while the
             // session's task list has open work, a longer progress bar. (Was: Archie's prompt words, e.g. "Can you…".)
-            if let d = p.done, let n = p.total, !p.taskIsDone { NotchBandProgress(done: d, total: n, w: K.focusBarWidth) }
+            if let d = p.done, let n = p.total, !p.taskIsDone {
+                NotchBandProgress(done: d, total: n, active: p.active ?? 0, working: p.state == .working, w: K.focusBarWidth)
+            }
         }
     }
     static func width(_ p: NotchBandProject) -> CGFloat {
