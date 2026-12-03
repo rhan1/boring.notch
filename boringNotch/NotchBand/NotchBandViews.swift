@@ -28,7 +28,7 @@ enum NotchBandTokens {
     /// Archie's full idle palette (DesignTokens.swarmPalette), used only by the idle colour strip.
     static let swarmPalette: [Color] = [hex(0xff2d95), hex(0xff7a18), hex(0x2bff88), hex(0xffd12e), hex(0x2b6bff), hex(0x3b2fb8)]
     /// Idle colour strip: 3 rows of 9 pt squares (fills the 38 pt bar like the Archie bar), 3 pt gap.
-    static let swarmRows = 3, swarmCols = 30
+    static let swarmRows = 1, swarmCols = 30   // the user 12-04: "make the strip one row"
     static let swarmSquare: CGFloat = 9, swarmGap: CGFloat = 3
     static let quietPalette: [Color] = [hex(0xffd12e), hex(0x2b6bff), hex(0x14ffd6), hex(0x6b5bff), hex(0x12d7ff), hex(0x3b2fb8)]
     // Markets (IndicesCardsView).
