@@ -40,6 +40,12 @@ enum ReviewRenderer {
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             do { try ReviewBandProposals.run(out: out); exit(0) } catch { fputs("proposal render failed: \(error)\n", stderr); exit(1) }
         }
+        if arguments.contains("--band-round5"), let i = arguments.firstIndex(of: "--render-review"), i + 1 < arguments.count {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            let out = URL(fileURLWithPath: arguments[i + 1], isDirectory: true)
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            do { try ReviewBandRound5.run(out: out); exit(0) } catch { fputs("round5 render failed: \(error)\n", stderr); exit(1) }
+        }
         if arguments.contains("--band") || arguments.contains("--band-cpu") { ReviewBandRenderer.run(arguments: arguments) }
         if !arguments.contains("--legacy-review") { runBuilt(arguments: arguments) }
         runLegacy(arguments: arguments)
