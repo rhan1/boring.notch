@@ -387,26 +387,26 @@ struct NotchBandAlert: Equatable, Identifiable, Sendable {
     enum Kind: Sendable { case done, stalled, failed }
     var name: String; var kind: Kind; var at: Date
     var id: String { name }
-    /// The project the job belongs to, for the short pill (the user 12-04: "just archie done is fine"): the longest known
-    /// project slug the chain name starts with, else the chain name's first word ("archie-62825-lanes" → "Archie").
-    func project(knownSlugs: [String]) -> String {
+    /// The pill's short name (the user 12-04: "Archie done" read as if the whole project finished → "Archie-lanes"): the
+    /// project's name, a hyphen, then what is left of the job name once the project and bare numbers (versions such as
+    /// 62825) are dropped. "archie-62825-lanes" → "Archie-lanes"; "antenna-v5" → "Antenna-v5"; "archie-62825" → "Archie-62825".
+    func shortName(knownSlugs: [String]) -> String {
         let lower = name.lowercased()
-        if let slug = knownSlugs.filter({ lower == $0 || lower.hasPrefix($0 + "-") }).max(by: { $0.count < $1.count }) {
-            return NotchBandMapping.displayName(slug)
-        }
-        return NotchBandMapping.displayName(String(lower.split(separator: "-").first ?? Substring(lower)))
+        let slug = knownSlugs.filter({ lower == $0 || lower.hasPrefix($0 + "-") }).max(by: { $0.count < $1.count })
+            ?? String(lower.split(separator: "-").first ?? Substring(lower))
+        let rest = lower.count > slug.count ? String(lower.dropFirst(slug.count + 1)).split(separator: "-").map(String.init) : []
+        let words = rest.filter { !$0.allSatisfy(\.isNumber) }
+        let tail = (words.isEmpty ? rest : words).joined(separator: "-")
+        let project = NotchBandMapping.displayName(slug)
+        return tail.isEmpty ? project : project + "-" + tail
     }
-    /// One pill per project: the worst state wins (failed, stalled, done), then the newest.
-    static func perProject(_ alerts: [NotchBandAlert], knownSlugs: [String]) -> [NotchBandAlert] {
-        func rank(_ k: Kind) -> Int { k == .failed ? 2 : k == .stalled ? 1 : 0 }
-        var best: [String: NotchBandAlert] = [:]
-        for a in alerts {
-            let p = a.project(knownSlugs: knownSlugs)
-            let short = NotchBandAlert(name: p, kind: a.kind, at: a.at)
-            if let cur = best[p], (rank(cur.kind), cur.at) >= (rank(a.kind), a.at) { continue }
-            best[p] = short
+    /// Short names, problems first then newest; two jobs that shorten to the same name show once.
+    static func shortened(_ alerts: [NotchBandAlert], knownSlugs: [String]) -> [NotchBandAlert] {
+        var seen = Set<String>()
+        return alerts.compactMap { a in
+            let n = a.shortName(knownSlugs: knownSlugs)
+            return seen.insert(n).inserted ? NotchBandAlert(name: n, kind: a.kind, at: a.at) : nil
         }
-        return best.values.sorted { l, r in rank(l.kind) != rank(r.kind) ? rank(l.kind) > rank(r.kind) : l.at > r.at }
     }
 }
 

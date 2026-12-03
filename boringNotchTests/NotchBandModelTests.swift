@@ -369,14 +369,15 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertEqual(NotchBandLayout.make(projects: [antenna, archie, busy, usaid], focusSlug: "env-settings").focusedAt, 3)
     }
 
-    func testJobPillsAreOnePerProjectWithShortNames() {
-        let a = [NotchBandAlert(name: "archie-62825-lanes", kind: .done, at: now),
-                 NotchBandAlert(name: "archie-62825-item2", kind: .done, at: now.addingTimeInterval(-60)),
-                 NotchBandAlert(name: "antenna-v5", kind: .failed, at: now.addingTimeInterval(-300)),
-                 NotchBandAlert(name: "antenna-scrub", kind: .done, at: now)]
-        let p = NotchBandAlert.perProject(a, knownSlugs: ["archie", "antenna", "env-settings"])
-        XCTAssertEqual(p.map(\.name), ["Antenna", "Archie"])          // failed first; one pill per project
-        XCTAssertEqual(p.map(\.kind), [.failed, .done])              // worst state wins for Antenna
-        XCTAssertEqual(NotchBandAlert(name: "codex-work-boss", kind: .done, at: now).project(knownSlugs: []), "Codex")
+    func testJobPillsNameTheJobNotJustTheProject() {
+        let known = ["archie", "antenna", "env-settings"]
+        func n(_ s: String) -> String { NotchBandAlert(name: s, kind: .done, at: now).shortName(knownSlugs: known) }
+        XCTAssertEqual(n("archie-62825-lanes"), "Archie-lanes")     // RED before 12-04 late: "Archie"
+        XCTAssertEqual(n("antenna-v5"), "Antenna-v5")
+        XCTAssertEqual(n("archie-62825"), "Archie-62825")
+        XCTAssertEqual(n("codex-work-boss"), "Codex-work-boss")
+        let two = NotchBandAlert.shortened([NotchBandAlert(name: "archie-62825-lanes", kind: .done, at: now),
+                                            NotchBandAlert(name: "archie-62824-lanes", kind: .done, at: now)], knownSlugs: known)
+        XCTAssertEqual(two.map(\.name), ["Archie-lanes"])
     }
 }

@@ -181,7 +181,7 @@ struct NotchBandPanelView: View {
     var height: CGFloat
 
     var body: some View {
-        let alerts = NotchBandAlert.perProject(store.alerts, knownSlugs: store.projects.map(\.slug))
+        let alerts = NotchBandAlert.shortened(store.alerts, knownSlugs: store.projects.map(\.slug))
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth, alerts: alerts)
         ZStack {
             NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff,
