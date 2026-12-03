@@ -111,7 +111,16 @@ extension NotchBandStore {
     /// has for its own calendar view; never asks for it (no prompt from the band).
     static func nextCall(now: Date) -> NotchBandCall? {
         let status = EKEventStore.authorizationStatus(for: .event)
-        guard status == .fullAccess || status == .authorized else { return nil }
+        guard status == .fullAccess || status == .authorized else {
+            logCalendar("status=\(status.rawValue) (no read access)")
+            // 12-04: the app had never been asked (status 0), so the pill could never show. Ask once; macOS shows its
+            // own prompt. After a yes, the store is reset so it sees the calendars.
+            if status == .notDetermined, !askedCalendar {
+                askedCalendar = true
+                events.requestFullAccessToEvents { granted, _ in if granted { events.reset() } }
+            }
+            return nil
+        }
         let pred = events.predicateForEvents(withStart: now.addingTimeInterval(-NotchBandCall.tail),
                                              end: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now,
                                              calendars: nil)
@@ -122,7 +131,20 @@ extension NotchBandStore {
                     && !(e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
             }
             .map { NotchBandCall(title: ($0.title ?? "").isEmpty ? "Event" : $0.title!, start: $0.startDate) }
-        return NotchBandCall.pick(calls, now: now)
+        let picked = NotchBandCall.pick(calls, now: now)
+        logCalendar("status=\(status.rawValue) calendars=\(events.calendars(for: .event).count) timed=\(calls.count) picked=\(picked.map { "\($0.start)" } ?? "none")")
+        return picked
+    }
+    /// One log line whenever the calendar answer changes (to diagnose a pill that does not appear).
+    private static var lastCalendarLog = ""
+    private static var askedCalendar = false
+    private static func logCalendar(_ s: String) {
+        guard s != lastCalendarLog else { return }
+        lastCalendarLog = s
+        let line = "\(Date()) \(s)\n"
+        let url = URL(fileURLWithPath: "/tmp/notchband-calendar.log")
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+        else { try? line.write(to: url, atomically: true, encoding: .utf8) }
     }
 }
 
