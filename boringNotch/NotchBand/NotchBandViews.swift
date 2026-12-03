@@ -348,15 +348,15 @@ struct NotchBandRight: View {
     }
 }
 
-/// Next-call countdown (ideas page, item 3): Archie blue; the dot pulses once the call has started.
+/// Next-event countdown (ideas page, item 3; every timed event since 12-03): Archie blue; the dot pulses once the call has started.
 struct NotchBandCallPill: View {
     @Environment(\.notchBandRenderFilter) private var filter
     @Environment(\.notchBandPaused) private var paused
     var call: NotchBandCall
     var body: some View {
         TimelineView(.periodic(from: .now, by: 20)) { ctx in          // the minute count only; 3 redraws a minute
-            let label = call.label(now: ctx.date) ?? "Call now"
-            let started = label == "Call now"
+            let label = call.label(now: ctx.date) ?? "Now"
+            let started = label == "Now"
             HStack(spacing: 6) {
                 Group {
                     if started { NotchBandLivePulse(paused: paused, color: K.callBlue) } else { Circle().fill(K.callBlue) }

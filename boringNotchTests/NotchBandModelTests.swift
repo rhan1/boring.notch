@@ -242,13 +242,23 @@ final class NotchBandModelTests: XCTestCase {
 
     func testCallCountdownWindowAndVideoLinks() {
         let c = NotchBandCall(title: "Weekly sync", start: now.addingTimeInterval(8 * 60))
-        XCTAssertEqual(c.label(now: now), "Call in 8 min")
+        XCTAssertEqual(c.label(now: now), "In 8 min")
         XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now))   // too early
-        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(-60)).label(now: now), "Call now")
+        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(-60)).label(now: now), "Now")
         XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(-11 * 60)).label(now: now))  // long started
         XCTAssertTrue(NotchBandCall.hasVideoLink(url: nil, location: "https://us02web.zoom.us/j/123", notes: nil))
         XCTAssertTrue(NotchBandCall.hasVideoLink(url: URL(string: "https://meet.google.com/abc"), location: nil, notes: nil))
         XCTAssertFalse(NotchBandCall.hasVideoLink(url: nil, location: "Office 4B", notes: "bring slides"))
+    }
+
+    func testPickPrefersTheUpcomingEventOverOneAlreadyRunning() {
+        let running = NotchBandCall(title: "Payroll", start: now.addingTimeInterval(-9 * 60))
+        let next = NotchBandCall(title: "Call Cook County Jury", start: now.addingTimeInterval(5 * 60))
+        let later = NotchBandCall(title: "Later", start: now.addingTimeInterval(12 * 60))
+        let outside = NotchBandCall(title: "Tomorrow", start: now.addingTimeInterval(3600))
+        XCTAssertEqual(NotchBandCall.pick([running, later, next, outside], now: now), next)
+        XCTAssertEqual(NotchBandCall.pick([running, outside], now: now), running)
+        XCTAssertNil(NotchBandCall.pick([outside], now: now))
     }
 
     func testRecentSessionsStayOnTheBandEvenWhenTheSnapshotOmitsThem() throws {

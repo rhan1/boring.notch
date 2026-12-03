@@ -426,7 +426,8 @@ enum NotchBandOpenPages {
 
 // MARK: - Next-call countdown (the user 12-03 ideas page, item 3)
 
-/// A calendar event with a video link: shown from `leadTime` before it starts until `tail` after.
+/// A timed calendar event: shown from `leadTime` before it starts until `tail` after. Every timed event counts
+/// (the user 12-03 22:0x: "let's see if we can add all calendar events"); until then only video-link events did.
 struct NotchBandCall: Equatable, Sendable {
     var title: String; var start: Date
     static let leadTime: TimeInterval = 15 * 60
@@ -434,17 +435,23 @@ struct NotchBandCall: Equatable, Sendable {
     static let linkHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com",
                             "facetime.apple.com", "around.co", "gather.town", "slack.com/huddle", "chime.aws"]
 
-    /// True when any of the event's text carries a known video-meeting link.
+    /// Which event the pill shows: the soonest one not yet started; else the one that started most recently.
+    static func pick(_ calls: [NotchBandCall], now: Date) -> NotchBandCall? {
+        let live = calls.filter { $0.label(now: now) != nil }
+        if let next = live.filter({ $0.start > now }).min(by: { $0.start < $1.start }) { return next }
+        return live.max(by: { $0.start < $1.start })
+    }
+    /// True when any of the event's text carries a known video-meeting link (kept; no longer a filter).
     static func hasVideoLink(url: URL?, location: String?, notes: String?) -> Bool {
         let text = [url?.absoluteString, location, notes].compactMap { $0?.lowercased() }.joined(separator: " ")
         return linkHosts.contains { text.contains($0) }
     }
-    /// The pill's words: "Call in 8 min" before it starts, "Call now" from the start time on; nil outside the window.
+    /// The pill's words: "In 8 min" before it starts, "Now" from the start time on; nil outside the window.
     func label(now: Date) -> String? {
         let d = start.timeIntervalSince(now)
         if d > Self.leadTime || d < -Self.tail { return nil }
-        if d > 0 { return "Call in \(max(1, Int((d / 60).rounded(.up)))) min" }
-        return "Call now"
+        if d > 0 { return "In \(max(1, Int((d / 60).rounded(.up)))) min" }
+        return "Now"
     }
 }
 

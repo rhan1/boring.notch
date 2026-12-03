@@ -98,10 +98,14 @@ extension NotchBandStore {
         guard status == .fullAccess || status == .authorized else { return nil }
         let pred = events.predicateForEvents(withStart: now.addingTimeInterval(-NotchBandCall.tail),
                                              end: now.addingTimeInterval(NotchBandCall.leadTime), calendars: nil)
-        return events.events(matching: pred)
-            .filter { !$0.isAllDay && NotchBandCall.hasVideoLink(url: $0.url, location: $0.location, notes: $0.notes) }
-            .sorted { $0.startDate < $1.startDate }
-            .first.map { NotchBandCall(title: $0.title ?? "Call", start: $0.startDate) }
+        // every timed event, except cancelled ones and ones the user declined
+        let calls = events.events(matching: pred)
+            .filter { e in
+                !e.isAllDay && e.status != .canceled
+                    && !(e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
+            }
+            .map { NotchBandCall(title: ($0.title ?? "").isEmpty ? "Event" : $0.title!, start: $0.startDate) }
+        return NotchBandCall.pick(calls, now: now)
     }
 }
 
