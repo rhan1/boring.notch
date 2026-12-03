@@ -60,6 +60,27 @@ enum ReviewBandRound6 {
                 }
             }
         }
+        // Close-up: the left half + notch when everything is idle (8 frames).
+        for f in 0..<8 {
+            let v = HStack(spacing: 0) {
+                NotchBandStrip(side: .left, layout: idle, markets: markets, width: 790)
+                UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10).fill(Color(white: 0.06)).frame(width: 220, height: 38)
+            }.background(Color.black).environment(\.notchBandFixedTime, Double(f) / 8).environment(\.colorScheme, .dark)
+            let r = ImageRenderer(content: v.frame(width: 1010, height: 38)); r.scale = 2
+            if let cg = r.cgImage, let d = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                try d.write(to: out.appendingPathComponent("idle-left-f\(f).png"))
+            }
+        }
+        // The whole band when everything is idle (8 frames of the 1 s clock) and with one project just finished.
+        for (name, lay) in [("idle-full", idle), ("done-full", mixed)] {
+            for f in 0..<8 {
+                let v = NotchBandFullView(layout: lay, markets: markets, t: Double(f) / 8).environment(\.colorScheme, .dark)
+                let r = ImageRenderer(content: v.frame(width: 1800, height: 38)); r.scale = 2
+                if let cg = r.cgImage, let d = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try d.write(to: out.appendingPathComponent("\(name)-f\(f).png"))
+                }
+            }
+        }
         print("RENDER round6 \(names.count) options × 8 frames, 760x38pt @2x + crowd checks")
     }
 
