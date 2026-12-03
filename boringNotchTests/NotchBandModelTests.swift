@@ -380,4 +380,12 @@ final class NotchBandModelTests: XCTestCase {
                                             NotchBandAlert(name: "archie-62824-lanes", kind: .done, at: now)], knownSlugs: known)
         XCTAssertEqual(two.map(\.name), ["Archie-lanes"])
     }
+
+    func testAFinishedProjectStaysGreenForTwentyMinutesThenGoesIdle() {
+        XCTAssertEqual(NotchBandMapping.settled(.quiet, finishedAt: now.addingTimeInterval(-5 * 60), now: now), .done)
+        XCTAssertEqual(NotchBandMapping.settled(.quiet, finishedAt: now.addingTimeInterval(-21 * 60), now: now), .quiet)
+        XCTAssertEqual(NotchBandMapping.settled(.done, finishedAt: now.addingTimeInterval(-40 * 60), now: now), .quiet)
+        XCTAssertEqual(NotchBandMapping.settled(.working, finishedAt: now.addingTimeInterval(-40 * 60), now: now), .working)
+        XCTAssertEqual(NotchBandMapping.settled(.needsYou, finishedAt: now, now: now), .needsYou)
+    }
 }

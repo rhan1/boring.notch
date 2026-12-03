@@ -17,10 +17,11 @@ enum NotchBandMotion {
     /// (opacity, scale) of square `i` of a project.
     static func square(_ p: NotchBandProject, _ i: Int, _ t: Double) -> (Double, Double) {
         switch p.state {
-        // Idle: its own mix, dimmed and still-ish (round 5) — a gentle twinkle, no size change.
-        case .quiet: return (0.45 + 0.2 * twinkle(p.name, i, t), 1)
+        // Idle: its own mix, a visible gentle twinkle (the user 12-04: idle looked static at 0.45–0.65).
+        case .quiet: let w = twinkle(p.name, i, t); return (0.35 + 0.55 * w, 0.88 + 0.12 * w)
         case .needsYou: return (pulse(t), 1)
-        case .done: return (0.7, 1)
+        // Just finished (green for 20 min): a slow breath, so it never reads as frozen.
+        case .done: return (0.6 + 0.35 * (0.5 + 0.5 * sin((t + Double(i) * 0.12) * 2 * .pi)), 1)
         // Working: full-brightness orange (the dimming shimmer read as brown on black — the user 12-03 review, item 1);
         // the movement is a white glint that runs across the three squares (`glint`).
         case .working: return (1, 1)
@@ -329,8 +330,7 @@ struct NotchBandLiveSquares: NSViewRepresentable {
     func makeNSView(context: Context) -> NotchBandSquaresLayerView { NotchBandSquaresLayerView(project: project, size: size) }
     func updateNSView(_ v: NotchBandSquaresLayerView, context: Context) {
         v.project = project
-        // Done clusters are solid: they never join the clock.
-        v.paused = paused || project.state == .done
+        v.paused = paused
     }
     static func dismantleNSView(_ v: NotchBandSquaresLayerView, coordinator: ()) { v.paused = true }
 }

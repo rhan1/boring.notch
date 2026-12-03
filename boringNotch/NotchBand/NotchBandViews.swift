@@ -282,6 +282,9 @@ struct NotchBandLeft: View {
     @Environment(\.notchBandFixedTime) private var fixed
     @Environment(\.notchBandPaused) private var paused
     var layout: NotchBandLayout; var archieOff = false; var alerts: [NotchBandAlert] = []
+    /// Width the idle strip may fill (the user 12-04: "one long strip with different colors and animating").
+    var stripWidth: CGFloat = CGFloat(K.swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap
+    private var swarmCols: Int { max(K.swarmCols, Int((stripWidth + K.swarmGap) / (K.swarmSquare + K.swarmGap))) }
     var body: some View {
         if archieOff {
             // Archie is not running: say so instead of the "all quiet" colour strip (the user 12-03 review, item 3).
@@ -291,10 +294,10 @@ struct NotchBandLeft: View {
             }
         } else if layout.idle {
             Group {
-                if let fixed { NotchBandSwarm(t: fixed) }
-                else { NotchBandLiveSwarm(rows: K.swarmRows, cols: K.swarmCols, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
+                if let fixed { NotchBandSwarm(t: fixed, cols: swarmCols) }
+                else { NotchBandLiveSwarm(rows: K.swarmRows, cols: swarmCols, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
             }
-            .frame(width: CGFloat(K.swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap,
+            .frame(width: CGFloat(swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap,
                    height: CGFloat(K.swarmRows) * (K.swarmSquare + K.swarmGap) - K.swarmGap)
         } else {
             HStack(spacing: 10) {
@@ -443,12 +446,12 @@ struct NotchBandAlertPill: View {
 
 /// The colour strip drawn in SwiftUI at a pinned phase (renders only; the live band uses NotchBandSwarmLayerView).
 struct NotchBandSwarm: View {
-    var t: Double
+    var t: Double; var cols: Int = K.swarmCols
     var body: some View {
         VStack(spacing: K.swarmGap) {
             ForEach(0..<K.swarmRows, id: \.self) { r in
                 HStack(spacing: K.swarmGap) {
-                    ForEach(0..<K.swarmCols, id: \.self) { c in
+                    ForEach(0..<cols, id: \.self) { c in
                         let (o, s) = NotchBandMotion.swarm(r, c, t)
                         RoundedRectangle(cornerRadius: K.squareRadius).fill(K.swarmPalette[NotchBandMotion.swarmIndex(r, c)].opacity(o))
                             .frame(width: K.swarmSquare, height: K.swarmSquare).scaleEffect(s)
@@ -467,7 +470,8 @@ struct NotchBandStrip: View {
     var body: some View {
         Group {
             switch side {
-            case .left: NotchBandLeft(layout: layout, archieOff: archieOff, alerts: alerts)
+            case .left: NotchBandLeft(layout: layout, archieOff: archieOff, alerts: alerts,
+                                      stripWidth: width - 2 * K.stripPadding - K.notchClearance)
             case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call, load: load)
             }
         }

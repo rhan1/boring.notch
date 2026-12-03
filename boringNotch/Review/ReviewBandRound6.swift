@@ -46,6 +46,20 @@ enum ReviewBandRound6 {
                 try d.write(to: out.appendingPathComponent("\(name).png"))
             }
         }
+        // 12-04 checks: the idle strip filling the left side, and a just-finished (green) project among others.
+        let q = { (n: String, st: NotchBandState) in NotchBandProject(slug: n.lowercased(), name: n, state: st, lastActive: Date(), sessions: []) }
+        let idle = NotchBandLayout.make(projects: [q("Archie", .quiet), q("Antenna", .quiet)], focusSlug: "archie")
+        let mixed = NotchBandLayout.make(projects: [q("Antenna", .working), q("Archie", .done), q("USAID", .quiet)], focusSlug: "usaid")
+        for (name, lay) in [("idle-strip", idle), ("done-green", mixed)] {
+            for f in 0..<4 {
+                let v = NotchBandStrip(side: .left, layout: lay, markets: markets, width: 790)
+                    .background(Color.black).environment(\.notchBandFixedTime, Double(f) / 4).environment(\.colorScheme, .dark)
+                let r = ImageRenderer(content: v.frame(width: 790, height: 38)); r.scale = 2
+                if let cg = r.cgImage, let d = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try d.write(to: out.appendingPathComponent("\(name)-f\(f).png"))
+                }
+            }
+        }
         print("RENDER round6 \(names.count) options × 8 frames, 760x38pt @2x + crowd checks")
     }
 

@@ -66,6 +66,10 @@ final class NotchBandStore: ObservableObject {
         var focus: String?
         let sup = NotchBandPromptFocus.supplement(snapshot: snapshot, projects: result.projects, claudeDir: claudeDir, now: now,
                                                   transcriptDate: transcriptDate)
+        // Just finished → green "done" for 20 min, then idle (the user 12-04); applied after the status mapping.
+        for i in result.projects.indices {
+            result.projects[i].state = NotchBandMapping.settled(result.projects[i].state, finishedAt: result.projects[i].lastActive, now: now)
+        }
         result.projects.append(contentsOf: sup.extras)
         // Every project Archie knows (idle ones too) can own an open page; a page brings its project back onto the band.
         let known = Array(Set(result.projects.map(\.slug) + snapshot.agents.compactMap(\.project).filter { !$0.isEmpty }))

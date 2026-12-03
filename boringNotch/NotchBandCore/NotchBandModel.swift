@@ -50,6 +50,13 @@ struct NotchBandProject: Equatable, Identifiable, Sendable {
 enum NotchBandMapping {
     /// An idle (or stale) row counts only while its last turn ended within this window (the user's "idle for more than 30 min" cut).
     static let liveIdleWindow: TimeInterval = 30 * 60
+    /// the user 12-04: "once something finishes, we keep them all three squares, and then … after 15, 20, 30 minutes, we
+    /// turn it into the idle color" → a project that stopped working shows green "done" for this long, then idle.
+    static let justFinishedWindow: TimeInterval = 20 * 60
+    static func settled(_ s: NotchBandState, finishedAt: Date, now: Date) -> NotchBandState {
+        guard s == .quiet || s == .done else { return s }
+        return now.timeIntervalSince(finishedAt) <= justFinishedWindow ? .done : .quiet
+    }
     /// Snapshot older than this → Archie is not running; no projects are shown.
     static let staleSnapshotAge: TimeInterval = 120
 
@@ -287,7 +294,9 @@ enum NotchBandPromptFocus {
             shown.insert(slug)
             let tasks = taskList(session: r.session, claudeDir: claudeDir)
             let busy = (transcriptDate(r.session).map { now.timeIntervalSince($0) < 90 } ?? false) || now.timeIntervalSince(r.at) < 90
-            extras.append(NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug), state: busy ? .working : .quiet,
+            let finished = transcriptDate(r.session) ?? r.at
+            extras.append(NotchBandProject(slug: slug, name: NotchBandMapping.displayName(slug),
+                                           state: busy ? .working : NotchBandMapping.settled(.quiet, finishedAt: finished, now: now),
                                            task: tasks?.current ?? tasks?.lastDone, done: tasks?.done, total: tasks?.total,
                                            lastActive: r.at, sessions: [r.session],
                                            taskIsDone: tasks?.current == nil && tasks?.lastDone != nil))
