@@ -347,4 +347,13 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertNotNil(l)
         XCTAssert((0...100).contains(l!.cpu) && (0...100).contains(l!.mem), "\(String(describing: l))")
     }
+
+    func testTheChipNamesWhatItWaitsOn() {
+        XCTAssertEqual(NotchBandMapping.waitingReason(status: "waiting", source: "page"), "review page")
+        XCTAssertEqual(NotchBandMapping.waitingReason(status: "waiting", source: "question"), "question")
+        XCTAssertEqual(NotchBandMapping.waitingReason(status: "waiting", source: "marker"), "your reply")
+        XCTAssertEqual(NotchBandMapping.waitingReason(status: "blocked", source: nil), "blocked")
+        XCTAssertEqual(NotchBandMapping.waitingReason(status: "failed", source: nil), "failed")
+        XCTAssertNil(NotchBandMapping.waitingReason(status: "working", source: nil))
+    }
 }

@@ -56,6 +56,20 @@ enum NotchBandMapping {
     /// Archie's full status vocabulary (ArchieMac/UI/Model.swift `AgentState` + the decoder's `error` alias) → band state.
     /// `waiting` is pink only on evidence (`waitingSource`: marker / question / page), the same rule Archie uses
     /// (`AgentStatus.isWaitingForRaza`); a registry-only `waiting` is often a local dialog such as `/config`.
+    /// The word or two the pink chip shows for an Archie row that needs the user.
+    static func waitingReason(status: String?, source: String?) -> String? {
+        switch status {
+        case "blocked": return "blocked"
+        case "failed", "error": return "failed"
+        case "waiting":
+            switch source {
+            case "page": return "review page"
+            case "question": return "question"
+            default: return "your reply"
+            }
+        default: return nil
+        }
+    }
     static func state(status: String?, waitingSource: String?) -> NotchBandState? {
         switch status {
         case "waiting": return waitingSource == nil ? .quiet : .needsYou
@@ -151,11 +165,13 @@ enum NotchBandMapping {
                 if a.status == "idle" || a.status == "stale" { return parseDate(a.idleSince) }
                 return parseDate(a.updated) ?? stamp
             }.max() ?? .distantPast
+            // What it waits on, from the row that needs you (the user 12-04: the chip names the reason, not "needs you").
+            let why = zip(agents, states).first { $0.1 == .needsYou }.map { waitingReason(status: $0.0.status, source: $0.0.waitingSource) } ?? nil
             projects.append(NotchBandProject(
                 slug: slug, name: displayName(slug), state: projectState, task: task,
                 done: segments.isEmpty ? nil : segments.filter { $0 == "completed" }.count,
                 total: segments.isEmpty ? nil : segments.count,
-                lastActive: lastActive, sessions: agents.compactMap(\.name)))
+                lastActive: lastActive, sessions: agents.compactMap(\.name), waitingFor: why))
         }
         projects.sort(by: urgencyOrder)
         return Result(projects: projects, unknownStatuses: unknown.sorted())

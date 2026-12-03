@@ -212,7 +212,7 @@ struct NotchBandProgress: View {
     }
 }
 
-/// The project that needs you: squares · name · task · n/m · pulsing "needs you".
+/// A project that needs you: squares · name · pulsing dot · what it waits on (12-04: no "needs you" text).
 struct NotchBandChip: View {
     @Environment(\.notchBandRenderFilter) private var filter
     @Environment(\.notchBandFixedTime) private var fixed
@@ -227,10 +227,9 @@ struct NotchBandChip: View {
                 Group {
                     if let fixed { Circle().fill(K.needsYou).opacity(NotchBandMotion.pulse(fixed)) } else { NotchBandLivePulse(paused: paused) }
                 }.frame(width: 6, height: 6).bandShape(filter)
-                BandText("needs you").font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
-                // What it waits on (the user 12-03 23:0x: "better communication … what it's waiting on me for").
+                // the user 12-04: no "needs you" — the pink chip already says it; just what it waits on ("review page").
                 if let why = project.waitingFor {
-                    BandText("· " + why).font(K.smallFont).foregroundStyle(K.needsYou.opacity(0.75)).fixedSize()
+                    BandText(why).font(K.nameFont).foregroundStyle(K.needsYou).fixedSize()
                 }
             }
         }
@@ -241,8 +240,7 @@ struct NotchBandChip: View {
 
     static func width(_ p: NotchBandProject) -> CGFloat {
         let w: CGFloat = 14 + 33 + 6 + K.width(p.name, K.nameNS)
-        let why = p.waitingFor.map { 4 + K.width("· " + $0, K.smallNS) } ?? 0
-        return w + 6 + 10 + K.width("needs you", K.nameNS) + why
+        return w + 6 + 6 + (p.waitingFor.map { 4 + K.width($0, K.nameNS) } ?? 0)
     }
 }
 
