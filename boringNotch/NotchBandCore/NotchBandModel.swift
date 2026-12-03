@@ -516,13 +516,13 @@ struct NotchBandCall: Equatable, Sendable {
         return linkHosts.contains { text.contains($0) }
     }
     /// The pill's words. the user 12-04 ("just have notchband show whatever is next for the day"): the next event of the
-    /// day shows all day, not only from 15 min before — "at 14:30" when it is an hour or more away, "In 8 min" inside the
+    /// day shows all day, not only from 15 min before — "at 14:30" when it is an hour or more away, "8 min" inside the
     /// hour, "Now" from the start until `tail` after; nil once it is over or when it is not today.
     func label(now: Date, calendar: Calendar = .current) -> String? {
         let d = start.timeIntervalSince(now)
         if d < -Self.tail || !calendar.isDate(start, inSameDayAs: now) { return nil }
         if d >= 3600 { return "at " + Self.clock.string(from: start) }
-        if d > 0 { return "In \(max(1, Int((d / 60).rounded(.up)))) min" }
+        if d > 0 { return "\(max(1, Int((d / 60).rounded(.up)))) min" }   // the user 12-04: no "In"
         return "Now"
     }
     static let clock: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none; return f }()

@@ -242,8 +242,8 @@ final class NotchBandModelTests: XCTestCase {
 
     func testCallCountdownWindowAndVideoLinks() {
         let c = NotchBandCall(title: "Weekly sync", start: now.addingTimeInterval(8 * 60))
-        XCTAssertEqual(c.label(now: now), "In 8 min")
-        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now), "In 16 min")  // 12-04: all day
+        XCTAssertEqual(c.label(now: now), "8 min")
+        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now), "16 min")  // 12-04: all day
         var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
         let noon = utc.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
         XCTAssertEqual(NotchBandCall(title: "x", start: noon.addingTimeInterval(3 * 3600)).label(now: noon, calendar: utc)?.hasPrefix("at "), true)
