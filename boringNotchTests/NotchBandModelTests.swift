@@ -243,7 +243,11 @@ final class NotchBandModelTests: XCTestCase {
     func testCallCountdownWindowAndVideoLinks() {
         let c = NotchBandCall(title: "Weekly sync", start: now.addingTimeInterval(8 * 60))
         XCTAssertEqual(c.label(now: now), "In 8 min")
-        XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now))   // too early
+        XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now), "In 16 min")  // 12-04: all day
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let noon = utc.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
+        XCTAssertEqual(NotchBandCall(title: "x", start: noon.addingTimeInterval(3 * 3600)).label(now: noon, calendar: utc)?.hasPrefix("at "), true)
+        XCTAssertNil(NotchBandCall(title: "x", start: noon.addingTimeInterval(14 * 3600)).label(now: noon, calendar: utc))  // tomorrow
         XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(-60)).label(now: now), "Now")
         XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(-11 * 60)).label(now: now))  // long started
         XCTAssertTrue(NotchBandCall.hasVideoLink(url: nil, location: "https://us02web.zoom.us/j/123", notes: nil))
@@ -255,7 +259,7 @@ final class NotchBandModelTests: XCTestCase {
         let running = NotchBandCall(title: "Payroll", start: now.addingTimeInterval(-9 * 60))
         let next = NotchBandCall(title: "Call Cook County Jury", start: now.addingTimeInterval(5 * 60))
         let later = NotchBandCall(title: "Later", start: now.addingTimeInterval(12 * 60))
-        let outside = NotchBandCall(title: "Tomorrow", start: now.addingTimeInterval(3600))
+        let outside = NotchBandCall(title: "Tomorrow", start: now.addingTimeInterval(30 * 3600))
         XCTAssertEqual(NotchBandCall.pick([running, later, next, outside], now: now), next)
         XCTAssertEqual(NotchBandCall.pick([running, outside], now: now), running)
         XCTAssertNil(NotchBandCall.pick([outside], now: now))

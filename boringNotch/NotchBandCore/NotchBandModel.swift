@@ -495,7 +495,7 @@ extension ISO8601DateFormatter {
 
 // MARK: - Next-call countdown (the user 12-03 ideas page, item 3)
 
-/// A timed calendar event: shown from `leadTime` before it starts until `tail` after. Every timed event counts
+/// A timed calendar event: the next one of the day shows all day (12-04) until `tail` after it starts. Every timed event counts
 /// (the user 12-03 22:0x: "let's see if we can add all calendar events"); until then only video-link events did.
 struct NotchBandCall: Equatable, Sendable {
     var title: String; var start: Date
@@ -515,13 +515,17 @@ struct NotchBandCall: Equatable, Sendable {
         let text = [url?.absoluteString, location, notes].compactMap { $0?.lowercased() }.joined(separator: " ")
         return linkHosts.contains { text.contains($0) }
     }
-    /// The pill's words: "In 8 min" before it starts, "Now" from the start time on; nil outside the window.
-    func label(now: Date) -> String? {
+    /// The pill's words. the user 12-04 ("just have notchband show whatever is next for the day"): the next event of the
+    /// day shows all day, not only from 15 min before — "at 14:30" when it is an hour or more away, "In 8 min" inside the
+    /// hour, "Now" from the start until `tail` after; nil once it is over or when it is not today.
+    func label(now: Date, calendar: Calendar = .current) -> String? {
         let d = start.timeIntervalSince(now)
-        if d > Self.leadTime || d < -Self.tail { return nil }
+        if d < -Self.tail || !calendar.isDate(start, inSameDayAs: now) { return nil }
+        if d >= 3600 { return "at " + Self.clock.string(from: start) }
         if d > 0 { return "In \(max(1, Int((d / 60).rounded(.up)))) min" }
         return "Now"
     }
+    static let clock: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none; return f }()
 }
 
 // MARK: - Layout (who goes where)

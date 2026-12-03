@@ -113,7 +113,8 @@ extension NotchBandStore {
         let status = EKEventStore.authorizationStatus(for: .event)
         guard status == .fullAccess || status == .authorized else { return nil }
         let pred = events.predicateForEvents(withStart: now.addingTimeInterval(-NotchBandCall.tail),
-                                             end: now.addingTimeInterval(NotchBandCall.leadTime), calendars: nil)
+                                             end: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now,
+                                             calendars: nil)
         // every timed event, except cancelled ones and ones the user declined
         let calls = events.events(matching: pred)
             .filter { e in
