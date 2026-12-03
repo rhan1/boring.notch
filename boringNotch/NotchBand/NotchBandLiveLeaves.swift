@@ -17,7 +17,8 @@ enum NotchBandMotion {
     /// (opacity, scale) of square `i` of a project.
     static func square(_ p: NotchBandProject, _ i: Int, _ t: Double) -> (Double, Double) {
         switch p.state {
-        case .quiet: let w = twinkle(p.name, i, t); return (w, 0.86 + 0.14 * w)
+        // Idle: its own mix, dimmed and still-ish (round 5) — a gentle twinkle, no size change.
+        case .quiet: return (0.45 + 0.2 * twinkle(p.name, i, t), 1)
         case .needsYou: return (pulse(t), 1)
         case .done: return (0.7, 1)
         // Working: full-brightness orange (the dimming shimmer read as brown on black — the user 12-03 review, item 1);
@@ -25,6 +26,17 @@ enum NotchBandMotion {
         case .working: return (1, 1)
         }
     }
+    /// Colour of square `i` (round 5): pink needs-you, green done, otherwise the project's own mix; while it runs the mix
+    /// steps along the squares four times a second (`step` = whole quarter-seconds of the clock).
+    static func squareColor(_ p: NotchBandProject, _ i: Int, step: Int) -> Color {
+        switch p.state {
+        case .needsYou: return NotchBandTokens.needsYou
+        case .done: return NotchBandTokens.done
+        case .working: return NotchBandTokens.mixColor(p.name, i, step: step)
+        case .quiet: return NotchBandTokens.mixColor(p.name, i)
+        }
+    }
+    static func danceStep(_ absolute: TimeInterval) -> Int { Int((absolute * 4).rounded(.down)) }
     /// White glint over working square `i`: a soft highlight that crosses the three squares in the first 60 % of
     /// each second, then rests (like the peek's moving highlight). 0…0.6 opacity.
     static func glint(_ i: Int, _ t: Double) -> Double {
@@ -124,12 +136,12 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
     }
     required init?(coder: NSCoder) { fatalError() }
     private func rebuild() {
+        lastStep = Int.min
         squares.forEach { $0.removeFromSuperlayer() }
         glints.forEach { $0.removeFromSuperlayer() }
         squares = (0..<NotchBandTokens.squares).map { i in
             let l = CALayer()
-            let c: Color = project.state == .quiet ? NotchBandTokens.quietColor(project.name, i) : NotchBandTokens.stateColor(project.state)
-            l.backgroundColor = NSColor(c).cgColor
+            l.backgroundColor = NSColor(NotchBandMotion.squareColor(project, i, step: 0)).cgColor
             l.cornerRadius = NotchBandTokens.squareRadius
             l.bounds = CGRect(x: 0, y: 0, width: size, height: size)
             l.position = CGPoint(x: CGFloat(i) * (size + NotchBandTokens.squareGap) + size / 2, y: size / 2)
@@ -148,8 +160,12 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
         }
         apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
     }
+    private var lastStep = Int.min
     override func apply(_ t: Double) {
+        let step = project.state == .working ? NotchBandMotion.danceStep(Date().timeIntervalSinceReferenceDate) : 0
+        let recolour = step != lastStep; lastStep = step
         for (i, l) in squares.enumerated() {
+            if recolour { l.backgroundColor = NSColor(NotchBandMotion.squareColor(project, i, step: step)).cgColor }
             let (o, s) = NotchBandMotion.square(project, i, t)
             l.opacity = Float(o)
             l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))

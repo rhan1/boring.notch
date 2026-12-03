@@ -56,11 +56,21 @@ enum NotchBandTokens {
     static let bandHeight: CGFloat = 38
     static let chipTaskMax: CGFloat = 200
     static let focusTaskMax: CGFloat = 200
+    static let focusBarWidth: CGFloat = 70
     /// Kept free beside the notch on the left: Archie's open dictation view reaches ~90 pt into each strip.
     static let notchClearance: CGFloat = 100
     /// TimelineView cadence: ≤ 15 fps.
     static let frameInterval: TimeInterval = 1.0 / 15
 
+    /// Round 5 (the user 12-03 picked "a color mix per project, dancing while it runs"): every project gets its own mix
+    /// of these; pink stays reserved for "needs you" and green for "done".
+    static let projectPalette: [Color] = [0x14ffd6, 0xffd12e, 0x2b6bff, 0x6b5bff, 0xff7a18, 0x12d7ff, 0xb46bff, 0x7dff4a].map { hex($0) }
+    static func nameHash(_ s: String) -> Int { s.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff } }
+    /// Square `i` of a project's mix; `step` shifts the mix along the squares (the running "line dance").
+    static func mixColor(_ name: String, _ i: Int, step: Int = 0) -> Color {
+        let h = nameHash(name), stride = 1 + (h / 8) % 3
+        return projectPalette[(h + (i + step) * stride) % projectPalette.count]
+    }
     static func quietColor(_ name: String, _ i: Int) -> Color {
         quietPalette[(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } &+ i * 7) % quietPalette.count]
     }
@@ -170,7 +180,7 @@ struct NotchBandSquares: View {
         HStack(spacing: K.squareGap) {
             ForEach(0..<K.squares, id: \.self) { i in
                 let st = project.state
-                let c: Color = st == .quiet ? K.quietColor(project.name, i) : K.stateColor(st)
+                let c = NotchBandMotion.squareColor(project, i, step: NotchBandMotion.danceStep(t))
                 let (o, scale) = NotchBandMotion.square(project, i, t)
                 RoundedRectangle(cornerRadius: K.squareRadius).fill(c.opacity(o)).frame(width: size, height: size)
                     .overlay(RoundedRectangle(cornerRadius: K.squareRadius).fill(Color.white.opacity(st == .working ? NotchBandMotion.glint(i, t) : 0)))
@@ -309,27 +319,14 @@ struct NotchBandFocused: View {
         HStack(spacing: 7) {
             NotchBandSquares(project: p, size: K.focusSquare)
             BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
-            if let d = p.done, let n = p.total {
-                BandText("\(d)/\(n)").font(K.smallFont).foregroundStyle(K.muted).fixedSize()
-            }
-            if let task = p.task {
-                if p.taskIsDone {
-                    // No task open: the last finished one, dimmed, with a check (the user 12-03 review, item 4).
-                    BandText("✓ " + task).font(K.labelFont).foregroundStyle(K.muted).lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
-                } else {
-                    RoundedRectangle(cornerRadius: 1.5).fill(K.stateColor(p.state)).frame(width: 8, height: 8).bandShape(filter)
-                    BandText(task).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: K.focusTaskMax, alignment: .leading).fixedSize()
-                }
-            }
-            if let d = p.done, let n = p.total, !p.taskIsDone { NotchBandProgress(done: d, total: n) }
+            // Round 5 (the user 12-03 picked "no words at all"): no task text and no n/m — just the name and, while the
+            // session's task list has open work, a longer progress bar. (Was: Archie's prompt words, e.g. "Can you…".)
+            if let d = p.done, let n = p.total, !p.taskIsDone { NotchBandProgress(done: d, total: n, w: K.focusBarWidth) }
         }
     }
     static func width(_ p: NotchBandProject) -> CGFloat {
         var w: CGFloat = 3 * K.focusSquare + 2 * K.squareGap + 7 + K.width(p.name, K.nameNS)
-        if let d = p.done, let n = p.total { w += 7 + K.width("\(d)/\(n)", K.smallNS) + 7 + 46 }
-        if let t = p.task { w += 7 + 8 + 7 + min(K.width(t, K.labelNS), K.focusTaskMax) }
+        if p.done != nil, p.total != nil, !p.taskIsDone { w += 7 + K.focusBarWidth }
         return w
     }
 }
