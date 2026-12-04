@@ -46,12 +46,28 @@ enum NotchBandMotion {
     }
     /// The Archie colour strip (idle): every square twinkles on its own phase (opacity 0.45–1, scale 0.8–1).
     static func swarm(_ row: Int, _ col: Int, _ t: Double) -> (Double, Double) {
-        let phase = Double((row * 31 + col * 17) % 23) / 23.0
-        let w = 0.5 + 0.5 * sin((t + phase) * 2 * .pi)
+        // the user 12-05: "the squares look a little too uniform due to the repeating color patterns" — each square gets its
+        // own hashed phase, and some twinkle twice per cycle (whole multiples, so the 1 s loop never jumps).
+        let h = mix(row &* 1_000 &+ col)
+        let phase = Double(h % 997) / 997.0, speed = Double(1 + (h >> 10) % 2)
+        let w = 0.5 + 0.5 * sin((t * speed + phase) * 2 * .pi)
         return (0.45 + 0.55 * w, 0.8 + 0.2 * w)
     }
+    /// A stable integer hash (splitmix64 finaliser) for per-square randomness.
+    static func mix(_ x: Int) -> Int {
+        var z = UInt64(bitPattern: Int64(x)) &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return Int(truncatingIfNeeded: (z ^ (z >> 31)) & 0x7FFF_FFFF)
+    }
     /// Swarm colour of a square: Archie's full idle palette (DesignTokens.swarmPalette), picked by a stable hash.
-    static func swarmIndex(_ row: Int, _ col: Int) -> Int { (row * 7 + col * 13 + (row * col) % 5) % 6 }
+    /// Shuffled colours along the row (12-05: the old formula cycled the 6 colours in the same order every 6 squares):
+    /// each square steps a hashed 1–5 places from its left neighbour, so neighbours never match and no order repeats.
+    static func swarmIndex(_ row: Int, _ col: Int) -> Int {
+        var idx = mix(row &* 7_919) % 6
+        if col > 0 { for c in 1...col { idx = (idx + 1 + mix(row &* 1_000 &+ c) % 5) % 6 } }
+        return idx
+    }
     /// Sweep band width and x offset of the working line.
     static func sweep(width: CGFloat, _ t: Double) -> (band: CGFloat, x: CGFloat) {
         let band = max(8, width * 0.35)
