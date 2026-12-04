@@ -120,19 +120,13 @@ final class IndicesManager: ObservableObject {
         quote.changePercent = result.meta.regularMarketChangePercent ?? result.meta.chartPreviousClose.flatMap {
             $0 == 0 ? nil : (price - $0) / $0 * 100
         }
-        quote.series = resample(result.indicators.quote.first?.close?.compactMap { $0 }.filter(\.isFinite) ?? [])
+        quote.series = MarketLine.series(bars: result.indicators.quote.first?.close?.compactMap { $0 } ?? [],
+                                         previousClose: result.meta.chartPreviousClose)
         quote.fetchedAt = now
         return quote
     }
 
-    static func resample(_ points: [Double]) -> [Double] {
-        guard points.count > 40 else { return points }
-        return (0..<40).map { index in
-            let position = Double(index) * Double(points.count - 1) / 39
-            let lower = Int(position), upper = min(lower + 1, points.count - 1)
-            return points[lower] + (points[upper] - points[lower]) * (position - Double(lower))
-        }
-    }
+    static func resample(_ points: [Double]) -> [Double] { MarketLine.resample(points) }
 
     static func reviewFixture(session: URLSession = .shared) -> IndicesManager {
         var quotes = IndexQuote.empty

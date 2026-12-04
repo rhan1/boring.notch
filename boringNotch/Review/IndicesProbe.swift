@@ -8,7 +8,7 @@ enum IndicesProbe {
             let template = IndexQuote.empty[0]
             let json = #"{"chart":{"result":[{"meta":{"regularMarketPrice":101,"chartPreviousClose":100},"indicators":{"quote":[{"close":[99,null,100,101]}]}}]}}"#.data(using: .utf8)!
             let quote = try IndicesManager.decode(json, template: template, now: Date(timeIntervalSince1970: 0))
-            precondition(quote.value == 101 && quote.changePercent == 1 && quote.series == [99, 100, 101])
+            precondition(quote.value == 101 && quote.changePercent == 1 && quote.series == [100, 99, 100, 101])
             let points = IndicesManager.resample((0..<81).map(Double.init))
             precondition(points.count == 40 && points.first == 0 && points.last == 80)
             precondition(template.normalizedSeries == [0.5, 0.5])
