@@ -274,7 +274,10 @@ final class NotchBandController {
         //    the Dock, status items) does not count, nor do narrow windows (menu extras).
         let strip = CGRect(x: f.minX, y: topCG, width: f.width, height: screen.safeAreaInsets.top)
         let system: Set<String> = ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight",
-                                   "Screenshot", "screencaptureui"]
+                                   "Screenshot", "screencaptureui",
+                                   // macOS 27 draws the menu bar from its own process: a full-width 39 pt window at layer 25,
+                                   // alpha 1, in the strip (seen 12-08 after the 27.2.1 update) — system chrome, not an app.
+                                   "MenuBarAgent"]
         for w in list {
             // Full-screen apps keep their title bar as an INVISIBLE window in the strip (Warp: layer 26, alpha 0) and
             // only fade it in when you reveal it; only a visible one occupies the strip.
