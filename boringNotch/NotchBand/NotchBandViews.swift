@@ -342,7 +342,8 @@ struct NotchBandFocused: View {
     var body: some View {
         HStack(spacing: 7) {
             NotchBandSquares(project: p, size: K.focusSquare)
-            BandText(p.name).font(K.nameFont).foregroundStyle(K.header).fixedSize()
+            // the user 12-07: same font as the other projects (no bold, no larger size) — "it's unnecessary".
+            BandText(p.name).font(K.smallFont).foregroundStyle(K.header).fixedSize()
             // Round 5 (the user 12-03 picked "no words at all"): no task text and no n/m — just the name and, while the
             // session's task list has open work, a longer progress bar. (Was: Archie's prompt words, e.g. "Can you…".)
             if let d = p.done, let n = p.total, !p.taskIsDone {
@@ -351,7 +352,7 @@ struct NotchBandFocused: View {
         }
     }
     static func width(_ p: NotchBandProject) -> CGFloat {
-        var w: CGFloat = 3 * K.focusSquare + 2 * K.squareGap + 7 + K.width(p.name, K.nameNS)
+        var w: CGFloat = 3 * K.focusSquare + 2 * K.squareGap + 7 + K.width(p.name, K.smallNS)
         if p.done != nil, p.total != nil, !p.taskIsDone { w += 7 + K.focusBarWidth }
         return w
     }
