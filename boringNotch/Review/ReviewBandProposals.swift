@@ -76,16 +76,18 @@ enum ReviewBandProposals {
         }
     }
 
-    /// 2 · When a job finishes: one green light sweeps left to right across the whole bar, then the "done" pill stays.
+    /// 2 · When a job finishes: one green streak runs left to right along the band's bottom edge (the user 12-07; was a
+    /// full-height light), then the "done" pill stays. Same look as the live NotchBandSweepView.
     private struct FinishSweep: View {
         var t: Double
         var body: some View {
             let w: CGFloat = 360
             let x = -w + (1800 + w) * CGFloat(min(1, t / 0.75))
-            LinearGradient(colors: [green.opacity(0), green.opacity(0.32), green.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: w, height: 38)
-                .blendMode(.screen)
-                .position(x: x + w / 2, y: 19)
+            LinearGradient(stops: [.init(color: green.opacity(0), location: 0), .init(color: green.opacity(0.55), location: 0.75),
+                                   .init(color: green, location: 1)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: w, height: 2)
+                .shadow(color: green.opacity(0.9), radius: 3)
+                .position(x: x + w / 2, y: 37)
                 .opacity(t < 0.75 ? 1 : 0)
         }
     }

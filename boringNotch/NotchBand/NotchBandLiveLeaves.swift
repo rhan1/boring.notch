@@ -265,17 +265,21 @@ final class NotchBandSwarmLayerView: NotchBandLeafView {
     }
 }
 
-/// One green light across the whole bar when a job finishes (ideas page, item 2). Core Animation runs it by itself
+/// One green streak along the band's bottom edge when a job finishes (ideas page, item 2; the user 12-07: "instead of that
+/// light, at the bottom border … a straight streak, a line run across"). Core Animation runs it by itself
 /// (no clock); each panel offsets its part by where it sits on the bar, so the light crosses the notch gap smoothly.
 final class NotchBandSweepView: NSView {
     private let light = CAGradientLayer()
     var panelX: CGFloat = 0
-    static let lightWidth: CGFloat = 360, barWidth: CGFloat = 1800, duration: CFTimeInterval = 0.8
+    static let lightWidth: CGFloat = 360, barWidth: CGFloat = 1800, duration: CFTimeInterval = 0.8, lineHeight: CGFloat = 2
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true; layer?.masksToBounds = true
         let g = NSColor(NotchBandTokens.done)
-        light.colors = [g.withAlphaComponent(0).cgColor, g.withAlphaComponent(0.32).cgColor, g.withAlphaComponent(0).cgColor]
+        // A comet: tail fades in from the left, bright head on the right, soft green glow around the line.
+        light.colors = [g.withAlphaComponent(0).cgColor, g.withAlphaComponent(0.55).cgColor, g.withAlphaComponent(1).cgColor]
+        light.locations = [0, 0.75, 1]
+        light.shadowColor = g.cgColor; light.shadowRadius = 3; light.shadowOpacity = 0.9; light.shadowOffset = .zero
         light.startPoint = CGPoint(x: 0, y: 0.5); light.endPoint = CGPoint(x: 1, y: 0.5)
         light.opacity = 0
         layer?.addSublayer(light)
@@ -283,8 +287,8 @@ final class NotchBandSweepView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func run() {
-        let h = bounds.height, w = Self.lightWidth
-        light.frame = CGRect(x: -w, y: 0, width: w, height: h)
+        let w = Self.lightWidth
+        light.frame = CGRect(x: -w, y: 0, width: w, height: Self.lineHeight)   // y 0 = bottom edge (unflipped view)
         let travel = Self.barWidth + w
         // Global x of the light's left edge goes −w → barWidth; this panel shows it shifted by its own x.
         let a = CABasicAnimation(keyPath: "position.x")
