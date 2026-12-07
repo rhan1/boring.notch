@@ -570,7 +570,7 @@ struct NotchBandCall: Equatable, Sendable {
     func label(now: Date, calendar: Calendar = .current) -> String? {
         let d = start.timeIntervalSince(now)
         if d < -Self.tail || !calendar.isDate(start, inSameDayAs: now) { return nil }
-        if d >= 3600 { return "at " + Self.clock.string(from: start) }
+        if d >= 3600 { return Self.clock.string(from: start) }   // the user 12-07: just the time, no "at"
         if d > 0 { return "\(max(1, Int((d / 60).rounded(.up)))) min" }   // the user 12-04: no "In"
         return "Now"
     }

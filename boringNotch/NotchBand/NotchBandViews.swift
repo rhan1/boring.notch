@@ -413,9 +413,7 @@ struct NotchBandCallPill: View {
             let label = call.label(now: ctx.date) ?? "Now"
             let started = label == "Now"
             HStack(spacing: 6) {
-                Group {
-                    if started { NotchBandLivePulse(paused: paused, color: K.callBlue) } else { Circle().fill(K.callBlue) }
-                }.frame(width: 6, height: 6).bandShape(filter)
+                // the user 12-07: no dot — the time and the event are enough.
                 BandText(label).font(K.nameFont).foregroundStyle(K.callBlue).fixedSize()
                 BandText(call.title).font(K.labelFont).foregroundStyle(K.task).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: 160, alignment: .leading).fixedSize()

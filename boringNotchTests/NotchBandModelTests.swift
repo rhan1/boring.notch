@@ -246,7 +246,7 @@ final class NotchBandModelTests: XCTestCase {
         XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(16 * 60)).label(now: now), "16 min")  // 12-04: all day
         var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
         let noon = utc.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
-        XCTAssertEqual(NotchBandCall(title: "x", start: noon.addingTimeInterval(3 * 3600)).label(now: noon, calendar: utc)?.hasPrefix("at "), true)
+        XCTAssertEqual(NotchBandCall(title: "x", start: noon.addingTimeInterval(3 * 3600)).label(now: noon, calendar: utc)?.hasPrefix("at "), false)   // 12-07: just the time
         XCTAssertNil(NotchBandCall(title: "x", start: noon.addingTimeInterval(14 * 3600)).label(now: noon, calendar: utc))  // tomorrow
         XCTAssertEqual(NotchBandCall(title: "x", start: now.addingTimeInterval(-60)).label(now: now), "Now")
         XCTAssertNil(NotchBandCall(title: "x", start: now.addingTimeInterval(-11 * 60)).label(now: now))  // long started
