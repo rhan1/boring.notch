@@ -90,7 +90,7 @@ final class NotchBandClock {
     func attach(_ leaf: NotchBandLeafView) { leaves.add(leaf); leaf.apply(now()); update() }
     func detach(_ leaf: NotchBandLeafView) { leaves.remove(leaf); update() }
 
-    private func now() -> Double { Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) }
+    private func now() -> Double { (Date().timeIntervalSinceReferenceDate / NotchBandTokens.motionPeriod).truncatingRemainder(dividingBy: 1) }
 
     private func update() {
         if leaves.allObjects.isEmpty {
@@ -175,7 +175,7 @@ final class NotchBandSquaresLayerView: NotchBandLeafView {
             layer?.addSublayer(g)
             return g
         }
-        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+        apply((Date().timeIntervalSinceReferenceDate / NotchBandTokens.motionPeriod).truncatingRemainder(dividingBy: 1))
     }
     private var lastStep = Int.min
     override func apply(_ t: Double) {
@@ -231,7 +231,7 @@ final class NotchBandSweepLayerView: NotchBandLeafView {
         track.frame = CGRect(x: 0, y: 0, width: width, height: 2)
         outer.frame = CGRect(x: 0, y: 0, width: width, height: 2)
         clip.frame = CGRect(x: NotchBandMotion.sweepMaskX(width: width), y: 0, width: width, height: 2)
-        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+        apply((Date().timeIntervalSinceReferenceDate / NotchBandTokens.motionPeriod).truncatingRemainder(dividingBy: 1))
     }
     override func apply(_ t: Double) {
         let s = NotchBandMotion.sweep(width: width, t)
@@ -254,7 +254,7 @@ final class NotchBandSwarmLayerView: NotchBandLeafView {
             l.position = CGPoint(x: CGFloat(c) * (size + gap) + size / 2, y: CGFloat(r) * (size + gap) + size / 2)
             layer?.addSublayer(l); cells.append((l, r, c))
         } }
-        apply(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1))
+        apply((Date().timeIntervalSinceReferenceDate / NotchBandTokens.motionPeriod).truncatingRemainder(dividingBy: 1))
     }
     required init?(coder: NSCoder) { fatalError() }
     override func apply(_ t: Double) {

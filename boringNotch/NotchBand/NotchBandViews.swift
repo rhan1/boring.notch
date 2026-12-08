@@ -63,6 +63,9 @@ enum NotchBandTokens {
     static let notchClearance: CGFloat = 100
     /// TimelineView cadence: ≤ 15 fps.
     static let frameInterval: TimeInterval = 1.0 / 15
+    /// One animation cycle (pulse, twinkle, glint, sweep). 1 s blinked too fast live (the user 12-08: "blinks really fast.
+    /// Can we slow down a little bit?") → 2 s.
+    static let motionPeriod: TimeInterval = 2
 
     /// Round 5 (the user 12-03 picked "a color mix per project, dancing while it runs"): every project gets its own mix
     /// of these; pink stays reserved for "needs you" and green for "done".
