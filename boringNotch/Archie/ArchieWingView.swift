@@ -41,6 +41,11 @@ struct ArchieWingView: View {
     let time: Double
     var tone: Double = 0.5
     var columnHeights: [Double] = []
+    /// F9 render-only: 4 = one extra row ABOVE the three, frame and square size unchanged.
+    nonisolated(unsafe) static var rowsOverride: Int? = nil
+    /// F9 render-only palette for the new top row: "amber" (new colour) or "repeat" (same as row 1).
+    nonisolated(unsafe) static var topRowStyle: String = "amber"
+    private var rowCount: Int { Self.rowsOverride ?? 3 }
 
     var body: some View {
         Group {
@@ -76,13 +81,15 @@ struct ArchieWingView: View {
     private func draw(in context: CGContext, size: CGSize) {
         // ported from archie DesignTokens.swift:325-330,372-373.
         // v29 used 4.4pt dots (documented at :325); keep the reference geometry.
-        let dot = 4.4, gap = 0.8, columns = 18, rows = 3
+        let dot = 4.4, gap = 0.8, columns = 18, rows = rowCount
         // ported from archie SwarmLayerStrip.swift:220-256, DesignTokens.swift:405.
         let margin = 12.0, radii = [3.0, 7.0, 12.0], intensity = 0.45
         let width = Double(columns) * dot + Double(columns - 1) * gap + 2 * margin
-        let height = Double(rows) * dot + Double(rows - 1) * gap + 2 * margin
-        let factor = min(size.width / width, size.height / height)
-        context.translateBy(x: (size.width - width * factor) / 2, y: (size.height - height * factor) / 2)
+        // Geometry of the shipped 3-row grid decides scale and placement; extra rows sit ABOVE it.
+        let baseHeight = 3 * dot + 2 * gap + 2 * margin
+        let factor = min(size.width / width, size.height / baseHeight)
+        let extra = Double(rows - 3) * (dot + gap)
+        context.translateBy(x: (size.width - width * factor) / 2, y: (size.height - baseHeight * factor) / 2 - extra * factor)
         context.scaleBy(x: factor, y: factor)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) else { return }
         var cells: [(CGPath, CGColor, Double, Double)] = []
@@ -146,14 +153,19 @@ struct ArchieWingView: View {
         if ArchieColumnMeter.drives(state) {
             let height = columnHeights.count == 18 ? columnHeights[col]
                 : ArchieColumnMeter.height(col: col, level: level, tone: tone)
-            lit = min(1, max(0, ArchieColumnMeter.limited(height, col: col, level: level) - Double(2 - row)))
+            let scaled = ArchieColumnMeter.limited(height, col: col, level: level) * Double(rowCount) / 3
+            lit = min(1, max(0, scaled - Double(rowCount - 1 - row)))
         } else {
-            lit = min(1, max(0, (amplitude - thresholds[row]) / spans[row]))
+            let r = row - (rowCount - 3)
+            lit = r < 0 ? min(1, max(0, (amplitude - 0.80) / 0.20)) : min(1, max(0, (amplitude - thresholds[r]) / spans[r]))
         }
         // ported from archie DesignTokens.swift:286-290 / SwarmMath.swift:618-630.
         let low: [UInt32] = speaking ? [0xa396ff, 0x6b5bff, 0x201b4c] : [0xff2d95, 0x2b9dff, 0x0d2251]
         let high: [UInt32] = speaking ? [0xc0aeff, 0xa396ff, 0x6b5bff] : [0xff7a18, 0xff2d95, 0x14ffd6]
-        let a = rgb(low[row]), b = rgb(high[row])
+        let r3 = row - (rowCount - 3)
+        let topLow: UInt32 = Self.topRowStyle == "amber" ? 0xff7a18 : low[0]
+        let topHigh: UInt32 = Self.topRowStyle == "amber" ? 0xffc21a : high[0]
+        let a = rgb(r3 < 0 ? topLow : low[r3]), b = rgb(r3 < 0 ? topHigh : high[r3])
         return Sample(scale: 0.92 + 0.08 * lit, opacity: 0.10 + 0.90 * lit,
                       rgb: (a.0 + (b.0 - a.0) * lit, a.1 + (b.1 - a.1) * lit, a.2 + (b.2 - a.2) * lit), lit: lit)
     }

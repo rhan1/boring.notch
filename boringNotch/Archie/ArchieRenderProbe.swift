@@ -27,6 +27,8 @@ enum ArchieRenderProbe {
             }
             // Set before constructing any views; never read/write a preference in the probe.
             ArchiePolish.override = polish
+            if let i = arguments.firstIndex(of: "--rows"), arguments.count > i + 1 { ArchieWingView.rowsOverride = Int(arguments[i + 1]) }
+            if let i = arguments.firstIndex(of: "--top-row"), arguments.count > i + 1 { ArchieWingView.topRowStyle = arguments[i + 1] }
             let directory = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let count: Int
