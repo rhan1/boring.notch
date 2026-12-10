@@ -424,7 +424,7 @@ struct NotchHomeView: View {
     let albumArtNamespace: Namespace.ID
 
     // The market cards left the open notch (the user 12-11: the Notch Band shows the markets now);
-    // IndicesManager stays for the band, which acquires it as "band".
+    // the market quotes manager stays for the band, which acquires it as "band".
     var body: some View {
         Group {
             if !coordinator.firstLaunch {
