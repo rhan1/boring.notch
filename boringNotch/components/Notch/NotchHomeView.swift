@@ -421,32 +421,21 @@ struct NotchHomeView: View {
     @ObservedObject var webcamManager = WebcamManager.shared
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
-    @StateObject private var indicesManager = IndicesManager.shared
-    @Default(.showIndices) private var showIndices
     let albumArtNamespace: Namespace.ID
 
+    // The market cards left the open notch (the user 12-11: the Notch Band shows the markets now);
+    // IndicesManager stays for the band, which acquires it as "band".
     var body: some View {
         Group {
             if !coordinator.firstLaunch {
                 mainContent
             }
         }
-        .onAppear { updateIndicesLifecycle() }
-        .onChange(of: vm.notchState) { updateIndicesLifecycle() }
-        .onChange(of: showIndices) { updateIndicesLifecycle() }
-        .onDisappear { indicesManager.stopTimer() }
         // simplified: use a straightforward opacity transition
         .transition(.opacity)
     }
 
-    private func updateIndicesLifecycle() {
-        if vm.notchState == .open && showIndices { indicesManager.startTimer() }
-        else { indicesManager.stopTimer() }
-    }
-
-    private var shouldShowCamera: Bool {
-        Defaults[.showMirror] && webcamManager.cameraAvailable && vm.isCameraExpanded
-    }
+    private var shouldShowCamera: Bool { vm.showsCameraColumn }
 
     private var mainContent: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -459,8 +448,6 @@ struct NotchHomeView: View {
                     .opacity(vm.notchState == .closed ? 0 : 1)
                     .blur(radius: vm.notchState == .closed ? 20 : 0)
                     .animation(.interactiveSpring(response: 0.32, dampingFraction: 0.76, blendDuration: 0), value: shouldShowCamera)
-            } else if showIndices {
-                IndicesCardsView(manager: indicesManager)
             }
 
             if Defaults[.showCalendar] {

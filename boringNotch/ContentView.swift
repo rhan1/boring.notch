@@ -39,6 +39,16 @@ struct ContentView: View {
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    // Observed so the open width follows them (OpenNotchLayout).
+    @Default(.showCalendar) private var showCalendar
+    @Default(.showMirror) private var showMirror
+    @Default(.cornerRadiusScaling) private var cornerRadiusScaling
+
+    /// Open width for the columns on screen: narrow normally, wider while the mirror is open.
+    private var openWidth: CGFloat {
+        OpenNotchLayout.width(camera: showMirror && webcamManager.cameraAvailable && vm.isCameraExpanded,
+                              calendar: showCalendar, cornerRadiusScaling: cornerRadiusScaling)
+    }
 
     // Shared interactive spring for movement/resizing to avoid conflicting animations
     private let animationSpring = Animation.interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
@@ -75,7 +85,7 @@ struct ContentView: View {
         if coordinator.expandingView.type == .battery && coordinator.expandingView.show
             && vm.notchState == .closed && Defaults[.showPowerStatusNotifications]
         {
-            chinWidth = openNotchSize.width
+            chinWidth = 924 // closed battery notice keeps its width; only the open notch narrowed (12-11)
         } else if showsArchie {
             chinWidth += 2 * ArchieClosedView.wing(notice: archieFeed.visibleNotice)
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
@@ -113,9 +123,9 @@ struct ContentView: View {
                         : cornerRadiusInsets.closed.bottom
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
-                    // Fixed columns retain their exact widths and existing padding.
-                    // Constrain the actual black surface, which otherwise grows to 934pt.
-                    .frame(width: vm.notchState == .open ? openNotchSize.width : nil,
+                    // Fixed columns retain their exact widths and existing padding; the black
+                    // surface is exactly as wide as they need (OpenNotchLayout).
+                    .frame(width: vm.notchState == .open ? openWidth : nil,
                            height: vm.notchState == .open ? openNotchSize.height : nil, alignment: .top)
                     .background(.black)
                     .clipShape(currentNotchShape)
@@ -153,6 +163,7 @@ struct ContentView: View {
                         
                         return view
                             .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
+                            .animation(openAnimation, value: openWidth)
                             .animation(.smooth, value: gestureProgress)
                     }
                     .contentShape(Rectangle())
@@ -243,6 +254,10 @@ struct ContentView: View {
         .overlay(alignment: .top) {
             // Face ID: the closed notch grows down while it scans.
             FaceIDActivityOverlay()
+        }
+        .onChange(of: openWidth) { _, _ in
+            // Hover/close hit-testing reads vm.notchSize; keep it equal to the drawn width.
+            if vm.notchState == .open { vm.notchSize = vm.currentOpenSize }
         }
         .onChange(of: faceID.activity) { _, activity in
             if activity.isVisible && vm.notchState == .open {

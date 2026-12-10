@@ -334,6 +334,7 @@
 		A28000000000000000000001 /* Indices */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = components/Indices; sourceTree = "<group>"; };
 		A28000000000000000000004 /* Archie */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Archie; sourceTree = "<group>"; };
 		A30000000000000000000001 /* NotchBandCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = NotchBandCore; sourceTree = "<group>"; };
+		A30000000000000000000005 /* OpenNotchCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = OpenNotchCore; sourceTree = "<group>"; };
 		A30000000000000000000002 /* NotchBand */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = NotchBand; sourceTree = "<group>"; };
 		A30000000000000000000003 /* boringNotchTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = boringNotchTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -612,6 +613,7 @@
 				A28000000000000000000001 /* Indices */,
 				A28000000000000000000004 /* Archie */,
 				A30000000000000000000001 /* NotchBandCore */,
+				A30000000000000000000005 /* OpenNotchCore */,
 				A30000000000000000000002 /* NotchBand */,
 				11CC44A12CEE614100C7244B /* BoringViewCoordinator.swift */,
 			);
@@ -811,6 +813,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A30000000000000000000001 /* NotchBandCore */,
+				A30000000000000000000005 /* OpenNotchCore */,
 				A30000000000000000000003 /* boringNotchTests */,
 			);
 			name = boringNotchTests;
@@ -864,6 +867,7 @@
 				A28000000000000000000001 /* Indices */,
 				A28000000000000000000004 /* Archie */,
 				A30000000000000000000001 /* NotchBandCore */,
+				A30000000000000000000005 /* OpenNotchCore */,
 				A30000000000000000000002 /* NotchBand */,
 			);
 			name = boringNotch;

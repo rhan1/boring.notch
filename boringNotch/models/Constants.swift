@@ -108,6 +108,7 @@ extension Defaults.Keys {
     static let tileShowLabels = Key<Bool>("tileShowLabels", default: false)
     static let archieNotch = Key<Bool>("archieNotch", default: true)
     static let archiePolishV65 = Key<Bool>("archiePolishV65", default: false)
+    /// Unused since the open notch lost its market cards (12-11); kept so old prefs still load.
     static let showIndices = Key<Bool>("showIndices", default: true)
     /// The full-screen band beside the notch (notchband-v1).
     static let notchBandEnabled = Key<Bool>("notchBandEnabled", default: true)

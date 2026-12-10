@@ -52,6 +52,7 @@ enum ReviewRenderer {
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             do { try ReviewBandRound5.run(out: out); exit(0) } catch { fputs("round5 render failed: \(error)\n", stderr); exit(1) }
         }
+        if arguments.contains("--nostocks") { ReviewNostocks.run(arguments: arguments) }
         if arguments.contains("--band") || arguments.contains("--band-cpu") { ReviewBandRenderer.run(arguments: arguments) }
         if !arguments.contains("--legacy-review") { runBuilt(arguments: arguments) }
         runLegacy(arguments: arguments)
