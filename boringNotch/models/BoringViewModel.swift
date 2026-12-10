@@ -38,7 +38,20 @@ class BoringViewModel: NSObject, ObservableObject {
     @Published var closedNotchSize: CGSize = getClosedNotchSize()
     
     let webcamManager = WebcamManager.shared
-    @Published var isCameraExpanded: Bool = false
+    @Published var isCameraExpanded: Bool = false {
+        didSet { if notchState == .open { notchSize = currentOpenSize } }
+    }
+
+    /// The mirror column shows beside the player (same test NotchHomeView uses).
+    var showsCameraColumn: Bool {
+        Defaults[.showMirror] && webcamManager.cameraAvailable && isCameraExpanded
+    }
+
+    /// Open size for what the open notch shows right now: narrow normally, wider with the camera.
+    var currentOpenSize: CGSize {
+        OpenNotchLayout.size(camera: showsCameraColumn, calendar: Defaults[.showCalendar],
+                             cornerRadiusScaling: Defaults[.cornerRadiusScaling])
+    }
     @Published var isRequestingAuthorization: Bool = false
     
     deinit {
@@ -196,7 +209,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func open() {
-        self.notchSize = openNotchSize
+        self.notchSize = currentOpenSize
         self.notchState = .open
         
         // Force music information update when notch is opened
