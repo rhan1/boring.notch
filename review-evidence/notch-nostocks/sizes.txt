@@ -1,0 +1,8 @@
+# open notch, offscreen 2x render (header row omitted like the built deck review; side insets 19+12 = 31 pt, the user's corner-scaling default)
+# music fixture playing, calendar on (review fixtures); measured by /tmp edges check: content span and side margins
+before.png width=924pt height=176pt  content_x=26..898pt margins L=26 R=26pt edge_columns_background=True side_bands_29pt_background=False
+after.png width=654pt height=176pt  content_x=31..623pt margins L=31 R=31pt edge_columns_background=True side_bands_29pt_background=True
+after-camera.png width=934pt height=176pt  content_x=31..903pt margins L=31 R=31pt edge_columns_background=True side_bands_29pt_background=True
+# before = notchband 0b9576d logic (player | market cards | calendar), fixed 924 pt
+# after = player | calendar, 654 pt (270 pt narrower than 924, 14 pt wider than the original 640)
+# after-camera = player | mirror | calendar, 934 pt (the mirror needs 280 pt more; 924 was 10 pt short for it)
