@@ -3,11 +3,13 @@ import SwiftUI
 
 @MainActor
 enum ArchieRenderProbe {
+    /// F9 frame check: renders at 1× and 2× (`--scale 1|2`, default 2).
+    nonisolated(unsafe) static var scale: CGFloat = 2
     static func png<V: View>(_ view: V, size: CGSize) throws -> Data {
         let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
-        renderer.scale = 2
+        renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(size)
-        guard let cg = renderer.cgImage, cg.width == Int(size.width * 2), cg.height == Int(size.height * 2),
+        guard let cg = renderer.cgImage, cg.width == Int(size.width * scale), cg.height == Int(size.height * scale),
               let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
             throw ReviewError.invalid("Archie render failed")
         }
@@ -29,6 +31,7 @@ enum ArchieRenderProbe {
             ArchiePolish.override = polish
             if let i = arguments.firstIndex(of: "--rows"), arguments.count > i + 1 { ArchieWingView.rowsOverride = Int(arguments[i + 1]) }
             if let i = arguments.firstIndex(of: "--top-row"), arguments.count > i + 1 { ArchieWingView.topRowStyle = arguments[i + 1] }
+            if let i = arguments.firstIndex(of: "--scale"), arguments.count > i + 1, let v = Double(arguments[i + 1]), v == 1 || v == 2 { scale = CGFloat(v) }
             let directory = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let count: Int

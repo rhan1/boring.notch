@@ -45,7 +45,9 @@ struct ArchieWingView: View {
     nonisolated(unsafe) static var rowsOverride: Int? = nil
     /// F9 render-only palette for the new top row: "amber" (new colour) or "repeat" (same as row 1).
     nonisolated(unsafe) static var topRowStyle: String = "amber"
-    private var rowCount: Int { Self.rowsOverride ?? 3 }
+    /// F9 (the user 12-10, pick A): the Dictating meter has FOUR rows — the new amber row sits above the three, inside
+    /// the existing black space; frame, square size, gaps and label unchanged. `--rows 3` renders the old meter (probe).
+    private var rowCount: Int { Self.rowsOverride ?? 4 }
 
     var body: some View {
         Group {
