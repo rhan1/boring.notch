@@ -3,6 +3,24 @@
 // Source: `~/.claude/run-status/archie-snapshot.json`, written by the Archie app every few seconds.
 import Foundation
 
+/// Geometry of the idle colour strip (pure, so the unhosted tests cover it; NotchBandTokens reads these values).
+/// the user 12-12: "can we extend the idle bar closer to the notch?" — the strip runs up to `notchGap` from the notch, and
+/// while the notch surface is wider than the bare notch (Archie wings, a notice, music, battery, the open notch) the
+/// squares under it plus `reachMargin` are hidden: the 24 pt that used to sit between the strip and a 90 pt wing.
+enum NotchBandIdleStrip {
+    static let square: CGFloat = 9, gap: CGFloat = 3, padding: CGFloat = 14, minCols = 30
+    static let notchGap: CGFloat = 10, reachMargin: CGFloat = 24
+    /// For a left strip `panelWidth` wide whose notch surface reaches `notchReach` pt into it: `total` squares are laid
+    /// out, the first `shown` are visible.
+    static func columns(panelWidth: CGFloat, notchReach: CGFloat) -> (total: Int, shown: Int) {
+        func fit(_ limit: CGFloat) -> Int { max(0, Int((limit - padding + gap) / (square + gap))) }
+        let total = max(minCols, fit(panelWidth - notchGap))
+        return (total, notchReach > 0.5 ? min(total, fit(panelWidth - notchReach - reachMargin)) : total)
+    }
+    /// Right edge of the last of `cols` squares, measured from the strip's left edge.
+    static func end(_ cols: Int) -> CGFloat { padding + CGFloat(cols) * (square + gap) - gap }
+}
+
 /// The four states a project's three squares can show, in precedence order (higher wins).
 enum NotchBandState: Int, Comparable, CaseIterable, Sendable {
     case quiet = 0, done = 1, working = 2, needsYou = 3

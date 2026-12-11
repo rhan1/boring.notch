@@ -217,20 +217,19 @@ final class NotchBandModelTests: XCTestCase {
     /// the user 12-12: "can we extend the idle bar closer to the notch?" — the strip runs to 11 pt from the notch and pulls
     /// back from under a widened notch (Archie's wings, a notice, music, battery, the open notch).
     func testIdleStripRunsToTheNotchAndPullsBack() {
-        typealias K = NotchBandTokens
-        func end(_ cols: Int) -> CGFloat { K.stripPadding + CGFloat(cols) * (K.swarmSquare + K.swarmGap) - K.swarmGap }
-        let bare = K.idleColumns(panelWidth: 790, notchReach: 0)
+        typealias S = NotchBandIdleStrip
+        let bare = S.columns(panelWidth: 790, notchReach: 0)
         XCTAssertEqual(bare.total, 64); XCTAssertEqual(bare.shown, 64)             // was 55: 119 pt short of the notch
-        XCTAssertEqual(790 - end(bare.shown), 11)
-        let wings = K.idleColumns(panelWidth: 790, notchReach: 90)                  // Archie's wings
+        XCTAssertEqual(790 - S.end(bare.shown), 11)
+        let wings = S.columns(panelWidth: 790, notchReach: 90)                      // Archie's wings
         XCTAssertEqual(wings.total, 64); XCTAssertEqual(wings.shown, 55)           // the pre-12-12 strip while he dictates
         for reach in stride(from: CGFloat(0), through: 400, by: 7) {               // never under the notch surface
-            let s = K.idleColumns(panelWidth: 790, notchReach: reach)
-            if reach > 0.5 { XCTAssertGreaterThanOrEqual(790 - reach - end(s.shown), K.idleReachMargin, "reach \(reach)") }
+            let s = S.columns(panelWidth: 790, notchReach: reach)
+            if reach > 0.5 { XCTAssertGreaterThanOrEqual(790 - reach - S.end(s.shown), S.reachMargin, "reach \(reach)") }
             XCTAssertLessThanOrEqual(s.shown, s.total)
         }
-        XCTAssertEqual(K.idleColumns(panelWidth: 790, notchReach: 352).shown, 33)   // battery notice (924 pt chin)
-        XCTAssertEqual(K.idleColumns(panelWidth: 790, notchReach: 2000).shown, 0)
+        XCTAssertEqual(S.columns(panelWidth: 790, notchReach: 352).shown, 33)       // battery notice (924 pt chin)
+        XCTAssertEqual(S.columns(panelWidth: 790, notchReach: 2000).shown, 0)
     }
 
     func testIdleOnlyWhenNothingWorksOrWaits() {

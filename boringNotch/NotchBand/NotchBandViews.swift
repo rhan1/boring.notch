@@ -28,8 +28,8 @@ enum NotchBandTokens {
     /// Archie's full idle palette (DesignTokens.swarmPalette), used only by the idle colour strip.
     static let swarmPalette: [Color] = [hex(0xff2d95), hex(0xff7a18), hex(0x2bff88), hex(0xffd12e), hex(0x2b6bff), hex(0x3b2fb8)]
     /// Idle colour strip: 3 rows of 9 pt squares (fills the 38 pt bar like the Archie bar), 3 pt gap.
-    static let swarmRows = 1, swarmCols = 30   // the user 12-04: "make the strip one row"
-    static let swarmSquare: CGFloat = 9, swarmGap: CGFloat = 3
+    static let swarmRows = 1, swarmCols = NotchBandIdleStrip.minCols   // the user 12-04: "make the strip one row"
+    static let swarmSquare = NotchBandIdleStrip.square, swarmGap = NotchBandIdleStrip.gap
     static let quietPalette: [Color] = [hex(0xffd12e), hex(0x2b6bff), hex(0x14ffd6), hex(0x6b5bff), hex(0x12d7ff), hex(0x3b2fb8)]
     // Markets (IndicesCardsView).
     /// Load colours (round 6): calm teal < 50 %, busy yellow < 80 %, maxed red.
@@ -52,7 +52,7 @@ enum NotchBandTokens {
     static let focusSquare: CGFloat = 10
     static let squareGap: CGFloat = 3
     static let squareRadius: CGFloat = 2
-    static let stripPadding: CGFloat = 14
+    static let stripPadding = NotchBandIdleStrip.padding
     /// Clear of the system dot at the far right of the bar (a Window Server indicator at x 1769–1797 pt, seen live 12-03).
     static let rightEdgeClearance: CGFloat = 24
     static let bandHeight: CGFloat = 38
@@ -61,19 +61,6 @@ enum NotchBandTokens {
     static let focusBarWidth: CGFloat = 70
     /// Kept free beside the notch on the left: Archie's open dictation view reaches ~90 pt into each strip.
     static let notchClearance: CGFloat = 100
-    /// Idle colour strip only (the user 12-12: "can we extend the idle bar closer to the notch?"): it runs up to this gap
-    /// from the notch. Chips and text keep `notchClearance`.
-    static let idleNotchGap: CGFloat = 10
-    /// While the notch surface is wider than the bare notch (Archie wings, a notice, music, battery, open notch) the idle
-    /// squares under it, plus this margin, are hidden — the 24 pt that used to sit between the strip and a 90 pt wing.
-    static let idleReachMargin: CGFloat = 24
-    /// Idle squares for a left strip `panelWidth` wide whose notch surface reaches `notchReach` pt into it:
-    /// `total` are laid out (to `idleNotchGap` from the notch), the first `shown` are visible.
-    static func idleColumns(panelWidth: CGFloat, notchReach: CGFloat) -> (total: Int, shown: Int) {
-        func fit(_ limit: CGFloat) -> Int { max(0, Int((limit - stripPadding + swarmGap) / (swarmSquare + swarmGap))) }
-        let total = max(swarmCols, fit(panelWidth - idleNotchGap))
-        return (total, notchReach > 0.5 ? min(total, fit(panelWidth - notchReach - idleReachMargin)) : total)
-    }
     /// TimelineView cadence: ≤ 15 fps.
     static let frameInterval: TimeInterval = 1.0 / 15
     /// One animation cycle (pulse, twinkle, glint, sweep). 1 s blinked too fast live (the user 12-08: "blinks really fast.
@@ -312,7 +299,7 @@ struct NotchBandLeft: View {
     /// nearly to the notch) and how far the notch surface reaches into it right now (0 = bare notch).
     var panelWidth: CGFloat = 0; var notchReach: CGFloat = 0
     private var swarm: (total: Int, shown: Int) {
-        panelWidth > 0 ? K.idleColumns(panelWidth: panelWidth, notchReach: notchReach) : (K.swarmCols, K.swarmCols)
+        panelWidth > 0 ? NotchBandIdleStrip.columns(panelWidth: panelWidth, notchReach: notchReach) : (K.swarmCols, K.swarmCols)
     }
     var body: some View {
         if archieOff {
@@ -497,7 +484,7 @@ struct NotchBandStrip: View {
     enum Side { case left, right }
     var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
     var archieOff = false; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil; var load: NotchBandLoad? = nil
-    /// Left side only: how far the notch surface reaches into this strip right now (see `idleColumns`).
+    /// Left side only: how far the notch surface reaches into this strip right now (see `NotchBandIdleStrip`).
     var notchReach: CGFloat = 0
     var body: some View {
         Group {
