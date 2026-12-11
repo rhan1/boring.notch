@@ -62,7 +62,7 @@ struct ArchieWingView: View {
     static let speakingTopRowHigh: UInt32 = 0xe4dcff
     /// Thinking top row: the same cyan as its rows (the sweep, not a low/high pair, drives it).
     static let thinkingTopRow: UInt32 = 0x12d7ff
-    /// Thinking stack geometry: 4.4 pt squares, 0.8 pt gaps; extra rows grow the stack UPWARD only.
+    /// Thinking stack pitch: 4.4 pt squares + 0.8 pt gaps; extra rows sit one pitch above each other, UPWARD only.
     private static let thinkingPitch = 4.4 + 0.8
 
     var body: some View {
@@ -70,37 +70,45 @@ struct ArchieWingView: View {
             if state == .thinking {
                 // ported from archie Rendering.swift:889-916: the selected v29
                 // thinking reference uses SwiftUI's two stacked colour shadows.
+                // notch-4rows: the shipped 3-row stack keeps its exact layout (so SwiftUI's pixel rounding and the
+                // bottom row stay put); each extra row is drawn BEHIND it, one pitch higher per row, the way a
+                // taller VStack would stack it (earlier rows underneath). The sweep depends on the column only, so
+                // every row sweeps with the same timing and per-column phase. `--rows 3` = the old stack.
                 VStack(spacing: 0.8) {
-                    // notch-4rows: rowCount rows (4; `--rows 3` = the old stack). Row 0 is the new top row; the sweep
-                    // depends on the column only, so every row sweeps with the same timing and per-column phase.
-                    ForEach(0..<rowCount, id: \.self) { row in
-                        let hex = row < rowCount - 3 ? Self.thinkingTopRow : 0x12d7ff
-                        HStack(spacing: 0.8) {
-                            ForEach(0..<18) { col in
-                                let value = sample(row: row, col: col)
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(Color.archieP3(hex))
-                                    .frame(width: 4.4, height: 4.4)
-                                    .scaleEffect(value.scale)
-                                    // v29 f03 has full-colour cyan cores. Keep
-                                    // the timed sweep in the scale and halo;
-                                    // dim cores dominated the smaller 76pt port.
-                                    .shadow(color: Color.archieP3(hex).opacity(value.opacity), radius: 3 * value.lit)
-                                    .shadow(color: Color.archieP3(hex).opacity(value.opacity), radius: 7 * value.lit)
-                            }
+                    ForEach(0..<3) { row in thinkingRow(row: rowCount - 3 + row, hex: 0x12d7ff) }
+                }
+                .background(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        ForEach(0..<max(0, rowCount - 3), id: \.self) { row in
+                            thinkingRow(row: row, hex: Self.thinkingTopRow)
+                                .offset(y: -Double(rowCount - 3 - row) * Self.thinkingPitch)
                         }
                     }
-                }.padding(12)
-                // The stack is centred in the frame, so each extra row would grow it half up, half down; shift it
-                // up by half a pitch per extra row so the bottom row stays put and the new row sits above.
-                .offset(y: -Double(rowCount - 3) * Self.thinkingPitch / 2)
-                .scaleEffect(76 / 116.8)
+                }
+                .padding(12).scaleEffect(76 / 116.8)
             } else {
                 Canvas { context, size in
                     context.withCGContext { cg in draw(in: cg, size: size) }
                 }
             }
         }.frame(width: 76, height: 30)
+    }
+
+    private func thinkingRow(row: Int, hex: UInt32) -> some View {
+        HStack(spacing: 0.8) {
+            ForEach(0..<18) { col in
+                let value = sample(row: row, col: col)
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.archieP3(hex))
+                    .frame(width: 4.4, height: 4.4)
+                    .scaleEffect(value.scale)
+                    // v29 f03 has full-colour cyan cores. Keep
+                    // the timed sweep in the scale and halo;
+                    // dim cores dominated the smaller 76pt port.
+                    .shadow(color: Color.archieP3(hex).opacity(value.opacity), radius: 3 * value.lit)
+                    .shadow(color: Color.archieP3(hex).opacity(value.opacity), radius: 7 * value.lit)
+            }
+        }
     }
 
     private func draw(in context: CGContext, size: CGSize) {
