@@ -61,6 +61,19 @@ enum NotchBandTokens {
     static let focusBarWidth: CGFloat = 70
     /// Kept free beside the notch on the left: Archie's open dictation view reaches ~90 pt into each strip.
     static let notchClearance: CGFloat = 100
+    /// Idle colour strip only (the user 12-12: "can we extend the idle bar closer to the notch?"): it runs up to this gap
+    /// from the notch. Chips and text keep `notchClearance`.
+    static let idleNotchGap: CGFloat = 10
+    /// While the notch surface is wider than the bare notch (Archie wings, a notice, music, battery, open notch) the idle
+    /// squares under it, plus this margin, are hidden — the 24 pt that used to sit between the strip and a 90 pt wing.
+    static let idleReachMargin: CGFloat = 24
+    /// Idle squares for a left strip `panelWidth` wide whose notch surface reaches `notchReach` pt into it:
+    /// `total` are laid out (to `idleNotchGap` from the notch), the first `shown` are visible.
+    static func idleColumns(panelWidth: CGFloat, notchReach: CGFloat) -> (total: Int, shown: Int) {
+        func fit(_ limit: CGFloat) -> Int { max(0, Int((limit - stripPadding + swarmGap) / (swarmSquare + swarmGap))) }
+        let total = max(swarmCols, fit(panelWidth - idleNotchGap))
+        return (total, notchReach > 0.5 ? min(total, fit(panelWidth - notchReach - idleReachMargin)) : total)
+    }
     /// TimelineView cadence: ≤ 15 fps.
     static let frameInterval: TimeInterval = 1.0 / 15
     /// One animation cycle (pulse, twinkle, glint, sweep). 1 s blinked too fast live (the user 12-08: "blinks really fast.
@@ -295,9 +308,12 @@ struct NotchBandLeft: View {
     @Environment(\.notchBandFixedTime) private var fixed
     @Environment(\.notchBandPaused) private var paused
     var layout: NotchBandLayout; var archieOff = false; var alerts: [NotchBandAlert] = []
-    /// Width the idle strip may fill (the user 12-04: "one long strip with different colors and animating").
-    var stripWidth: CGFloat = CGFloat(K.swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap
-    private var swarmCols: Int { max(K.swarmCols, Int((stripWidth + K.swarmGap) / (K.swarmSquare + K.swarmGap))) }
+    /// The left strip's full width (the user 12-04: "one long strip with different colors and animating"; 12-12: it runs
+    /// nearly to the notch) and how far the notch surface reaches into it right now (0 = bare notch).
+    var panelWidth: CGFloat = 0; var notchReach: CGFloat = 0
+    private var swarm: (total: Int, shown: Int) {
+        panelWidth > 0 ? K.idleColumns(panelWidth: panelWidth, notchReach: notchReach) : (K.swarmCols, K.swarmCols)
+    }
     var body: some View {
         if archieOff {
             // Archie is not running: say so instead of the "all quiet" colour strip (the user 12-03 review, item 3).
@@ -307,10 +323,10 @@ struct NotchBandLeft: View {
             }
         } else if layout.idle {
             Group {
-                if let fixed { NotchBandSwarm(t: fixed, cols: swarmCols) }
-                else { NotchBandLiveSwarm(rows: K.swarmRows, cols: swarmCols, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
+                if let fixed { NotchBandSwarm(t: fixed, cols: swarm.total, shown: swarm.shown) }
+                else { NotchBandLiveSwarm(rows: K.swarmRows, cols: swarm.total, shown: swarm.shown, size: K.swarmSquare, gap: K.swarmGap, paused: paused) }
             }
-            .frame(width: CGFloat(swarmCols) * (K.swarmSquare + K.swarmGap) - K.swarmGap,
+            .frame(width: CGFloat(swarm.total) * (K.swarmSquare + K.swarmGap) - K.swarmGap,
                    height: CGFloat(K.swarmRows) * (K.swarmSquare + K.swarmGap) - K.swarmGap)
         } else {
             HStack(spacing: 10) {
@@ -460,14 +476,14 @@ struct NotchBandAlertPill: View {
 
 /// The colour strip drawn in SwiftUI at a pinned phase (renders only; the live band uses NotchBandSwarmLayerView).
 struct NotchBandSwarm: View {
-    var t: Double; var cols: Int = K.swarmCols
+    var t: Double; var cols: Int = K.swarmCols; var shown: Int = .max
     var body: some View {
         VStack(spacing: K.swarmGap) {
             ForEach(0..<K.swarmRows, id: \.self) { r in
                 HStack(spacing: K.swarmGap) {
                     ForEach(0..<cols, id: \.self) { c in
                         let (o, s) = NotchBandMotion.swarm(r, c, t)
-                        RoundedRectangle(cornerRadius: K.squareRadius).fill(K.swarmPalette[NotchBandMotion.swarmIndex(r, c)].opacity(o))
+                        RoundedRectangle(cornerRadius: K.squareRadius).fill(K.swarmPalette[NotchBandMotion.swarmIndex(r, c)].opacity(c < shown ? o : 0))
                             .frame(width: K.swarmSquare, height: K.swarmSquare).scaleEffect(s)
                     }
                 }
@@ -481,11 +497,13 @@ struct NotchBandStrip: View {
     enum Side { case left, right }
     var side: Side; var layout: NotchBandLayout; var markets: [NotchBandMarket]; var width: CGFloat
     var archieOff = false; var alerts: [NotchBandAlert] = []; var call: NotchBandCall? = nil; var load: NotchBandLoad? = nil
+    /// Left side only: how far the notch surface reaches into this strip right now (see `idleColumns`).
+    var notchReach: CGFloat = 0
     var body: some View {
         Group {
             switch side {
             case .left: NotchBandLeft(layout: layout, archieOff: archieOff, alerts: alerts,
-                                      stripWidth: width - 2 * K.stripPadding - K.notchClearance)
+                                      panelWidth: width, notchReach: notchReach)
             case .right: NotchBandRight(layout: layout, markets: markets, alerts: alerts, call: call, load: load)
             }
         }

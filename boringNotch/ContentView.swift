@@ -103,6 +103,11 @@ struct ContentView: View {
         return chinWidth
     }
 
+    /// For the notch band's idle strip (the user 12-12): how far this notch surface reaches past the bare notch on each side.
+    private var bandNotchReach: CGFloat {
+        max(0, ((vm.notchState == .open ? openWidth : computedChinWidth) - vm.closedNotchSize.width) / 2)
+    }
+
     var body: some View {
         // Calculate scale based on gesture progress only
         let gestureScale: CGFloat = {
@@ -255,6 +260,8 @@ struct ContentView: View {
             // Face ID: the closed notch grows down while it scans.
             FaceIDActivityOverlay()
         }
+        .onAppear { NotchBandNotchReach.shared.set(bandNotchReach, screen: vm.screenUUID) }
+        .onChange(of: bandNotchReach) { _, reach in NotchBandNotchReach.shared.set(reach, screen: vm.screenUUID) }
         .onChange(of: openWidth) { _, _ in
             // Hover/close hit-testing reads vm.notchSize; keep it equal to the drawn width.
             if vm.notchState == .open { vm.notchSize = vm.currentOpenSize }

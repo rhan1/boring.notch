@@ -175,9 +175,24 @@ final class NotchBandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// How far the notch surface (Boring Notch's own window, drawn above the band) reaches past the bare notch on each
+/// side, per display. ContentView publishes it on every width change; the idle colour strip, which now runs nearly to
+/// the notch (the user 12-12), hides the squares under it. Changes only when the notch changes shape, never per frame.
+final class NotchBandNotchReach: ObservableObject {
+    static let shared = NotchBandNotchReach()
+    @Published private(set) var byScreen: [String: CGFloat] = [:]
+    func set(_ reach: CGFloat, screen: String?) {
+        let key = screen ?? "", v = (max(0, reach) * 2).rounded() / 2
+        if byScreen[key] != v { byScreen[key] = v }
+    }
+    func reach(screen: String) -> CGFloat { byScreen[screen] ?? byScreen[""] ?? 0 }
+}
+
 /// The SwiftUI root of one panel. Only the animated leaves tick (≤ 15 fps); they pause when the band is hidden.
 struct NotchBandPanelView: View {
     @ObservedObject var store: NotchBandStore
+    @ObservedObject private var notchReach = NotchBandNotchReach.shared
+    var screenUUID: String = ""
     var side: NotchBandStrip.Side
     var width: CGFloat
     var leftWidth: CGFloat
@@ -189,7 +204,8 @@ struct NotchBandPanelView: View {
         let layout = NotchBandLayout.measured(projects: store.projects, focusSlug: store.focusSlug, stripWidth: leftWidth, alerts: alerts)
         ZStack {
             NotchBandStrip(side: side, layout: layout, markets: store.markets, width: width, archieOff: store.archieOff,
-                           alerts: alerts, call: store.call, load: store.load)
+                           alerts: alerts, call: store.call, load: store.load,
+                           notchReach: side == .left ? notchReach.reach(screen: screenUUID) : 0)
             NotchBandSweepOverlay(token: store.sweepToken, panelX: side == .left ? 0 : leftWidth + notchWidth, width: width, height: height)
         }
             .frame(width: width, height: height)
@@ -344,7 +360,7 @@ final class NotchBandController {
         if let old = panels[uuid] { old.left.close(); old.right.close() }
         func make(_ frame: CGRect, _ side: NotchBandStrip.Side) -> NotchBandPanel {
             let panel = NotchBandPanel(frame: frame)
-            let host = NSHostingView(rootView: NotchBandPanelView(store: store, side: side, width: frame.width, leftWidth: lw, height: height))
+            let host = NSHostingView(rootView: NotchBandPanelView(store: store, screenUUID: uuid, side: side, width: frame.width, leftWidth: lw, height: height))
             host.frame = CGRect(origin: .zero, size: frame.size)
             // Fixed-size panel: no intrinsic-size/constraint work on every animation tick (that cost ~65 % of a core).
             host.sizingOptions = []

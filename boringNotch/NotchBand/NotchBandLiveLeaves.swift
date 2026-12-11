@@ -243,8 +243,14 @@ final class NotchBandSweepLayerView: NotchBandLeafView {
 final class NotchBandSwarmLayerView: NotchBandLeafView {
     let rows: Int, cols: Int, size: CGFloat, gap: CGFloat
     private var cells: [(CALayer, Int, Int)] = []
-    init(rows: Int, cols: Int, size: CGFloat, gap: CGFloat) {
+    /// Columns from this index on are hidden: the notch surface is over them (the user 12-12, strip runs to the notch).
+    /// The edge eases over about 0.2 s on the shared clock; a paused strip snaps.
+    var shownCols: Int { didSet { if shownCols != oldValue && paused { fade = (0..<cols).map { $0 < shownCols ? 1 : 0 }; apply(lastT) } } }
+    private var fade: [Float]
+    private var lastT: Double = 0
+    init(rows: Int, cols: Int, shown: Int, size: CGFloat, gap: CGFloat) {
         self.rows = rows; self.cols = cols; self.size = size; self.gap = gap
+        self.shownCols = shown; self.fade = (0..<cols).map { $0 < shown ? 1 : 0 }
         super.init(frame: .zero)
         for r in 0..<rows { for c in 0..<cols {
             let l = CALayer()
@@ -258,9 +264,14 @@ final class NotchBandSwarmLayerView: NotchBandLeafView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func apply(_ t: Double) {
+        lastT = t
+        for c in 0..<cols {
+            let goal: Float = c < shownCols ? 1 : 0
+            if fade[c] != goal { fade[c] += (goal - fade[c]) * 0.5; if abs(goal - fade[c]) < 0.03 { fade[c] = goal } }
+        }
         for (l, r, c) in cells {
             let (o, s) = NotchBandMotion.swarm(r, c, t)
-            l.opacity = Float(o); l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))
+            l.opacity = Float(o) * fade[c]; l.setAffineTransform(CGAffineTransform(scaleX: s, y: s))
         }
     }
 }
@@ -356,9 +367,9 @@ struct NotchBandLiveSquares: NSViewRepresentable {
 }
 
 struct NotchBandLiveSwarm: NSViewRepresentable {
-    var rows: Int; var cols: Int; var size: CGFloat; var gap: CGFloat; var paused: Bool
-    func makeNSView(context: Context) -> NotchBandSwarmLayerView { NotchBandSwarmLayerView(rows: rows, cols: cols, size: size, gap: gap) }
-    func updateNSView(_ v: NotchBandSwarmLayerView, context: Context) { v.paused = paused }
+    var rows: Int; var cols: Int; var shown: Int; var size: CGFloat; var gap: CGFloat; var paused: Bool
+    func makeNSView(context: Context) -> NotchBandSwarmLayerView { NotchBandSwarmLayerView(rows: rows, cols: cols, shown: shown, size: size, gap: gap) }
+    func updateNSView(_ v: NotchBandSwarmLayerView, context: Context) { v.shownCols = shown; v.paused = paused }
     static func dismantleNSView(_ v: NotchBandSwarmLayerView, coordinator: ()) { v.paused = true }
 }
 
