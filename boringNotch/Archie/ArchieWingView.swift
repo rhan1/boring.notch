@@ -57,8 +57,8 @@ struct ArchieWingView: View {
     /// Listening top row: the same amber as dictating.
     static let listeningTopRowLow: UInt32 = 0xff7a18
     static let listeningTopRowHigh: UInt32 = 0xffc21a
-    /// Speaking top row: light violet, lighter than its violet rows.
     /// Speaking top row: amber like dictating (the user 12-11 kept the "yellowish tint").
+    static let speakingTopRowLow: UInt32 = 0xff7a18
     static let speakingTopRowHigh: UInt32 = 0xffc21a
     /// Thinking top row: the same cyan as its rows (the sweep, not a low/high pair, drives it).
     static let thinkingTopRow: UInt32 = 0x12d7ff
