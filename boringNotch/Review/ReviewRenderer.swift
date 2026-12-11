@@ -176,6 +176,12 @@ enum ReviewRenderer {
             guard let flag = arguments.firstIndex(of: "--render-review"), flag + 1 < arguments.count else {
                 throw ReviewError.invalid("Usage: boringNotch --render-review <outdir>")
             }
+            // notch-4rows render-only: `--rows 3` draws the old 3-row meter in every state (before/after from one
+            // build); `--polish on|off` pins the meter mode instead of reading the preference.
+            if let i = arguments.firstIndex(of: "--rows"), i + 1 < arguments.count { ArchieWingView.rowsOverride = Int(arguments[i + 1]) }
+            if let i = arguments.firstIndex(of: "--polish"), i + 1 < arguments.count, ["on", "off"].contains(arguments[i + 1]) {
+                ArchiePolish.override = arguments[i + 1] == "on"
+            }
             let fixtures = try ReviewFixtures()
             try ReviewRuntime.configure()
             try ReviewNetwork.proveTrap()
